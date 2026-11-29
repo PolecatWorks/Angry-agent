@@ -147,4 +147,9 @@ jobs:
           GARDEN_KUBECONTEXT: local
         with:
           command: delete environment --env pr --force
+
+      - name: Delete PR Namespace
+        if: always() && env.PR_NUMBER != ''
+        run: |
+          kubectl delete namespace "angry-agent-pr-${{ env.PR_NUMBER }}" --ignore-not-found --wait=false
  
