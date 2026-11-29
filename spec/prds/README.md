@@ -2,6 +2,8 @@
 
 This directory contains the Product Requirements Documents (PRDs) defining the conversational AI, bidirectional MFE Shared Canvas, and semantic data stewardship capabilities of **Angry-Agent (`Angry-agent`)**.
 
+> **Authoring Standard**: All new or refreshed PRDs must follow [`PRD_TEMPLATE.md`](./PRD_TEMPLATE.md) and the document taxonomy in [`AGENTS.md`](../../AGENTS.md).
+
 ## Document Hierarchy & Structure
 
 | Document | Description |
