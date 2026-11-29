@@ -17,10 +17,18 @@ jobs:
       contents: write
       actions: read
     steps:
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Wait for Agent-UI and Agent-BE Docker Workflows
         uses: actions/github-script@v7
@@ -89,11 +97,10 @@ jobs:
 
       - name: Update fluxcd-dev tags
         env:
-          PAT: ${{ secrets.PAT }}
-          GH_TOKEN: ${{ secrets.PAT }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "polecatworks-automation[bot]"
+          git config user.email "polecatworks-automation[bot]@users.noreply.github.com"
 
           yq e '(. | select(.kind == "HelmRelease" and .metadata.name == "mfe-angry-agent") | .spec.values.image.tag) = "sha-" + env(UI_SHA)' -i fluxcd-dev/angry-agent.yaml
           yq e '(. | select(.kind == "HelmRelease" and .metadata.name == "angry-agent") | .spec.values.image.tag) = "sha-" + env(BACKEND_SHA)' -i fluxcd-dev/angry-agent.yaml
@@ -105,7 +112,7 @@ jobs:
             BRANCH_NAME="update-fluxcd-${GITHUB_SHA}"
             git checkout -b $BRANCH_NAME
             git commit -m "chore: update fluxcd-dev tags for UI and BE"
-            git push --force https://x-access-token:$PAT@github.com/${{ github.repository }}.git $BRANCH_NAME
+            git push --force origin $BRANCH_NAME
             gh pr create --title "chore: update fluxcd-dev tags" --body "Automated PR to update FluxCD tags for UI and Backend based on new image builds." --base main --head $BRANCH_NAME
             gh pr merge $BRANCH_NAME --auto --rebase
           fi
