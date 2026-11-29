@@ -1,7 +1,10 @@
-# Backend-Specific Keycloak Claims, Service Accounts & Zero-Fake-Auth Architecture PRD
+# Architecture Contract: Angry-Agent Keycloak Claims, Service Accounts & Zero-Fake-Auth
+
+> [!NOTE]
+> **Canonical Ecosystem Contract**: Ecosystem-wide OIDC/PKCE login, realm groups (`DataAgentAdmins`, `DataAgentUsers`), and token broadcast are canonically owned by **`PolecatWorks/Mfe-shell`** (`spec/architecture/keycloak-oidc-and-claims-contract.md`). This document defines the **Angry-Agent** service-specific JWKS validation, `angry-agent-api` client roles, and `angry-agent-sa` M2M bindings.
 
 ## Overview
-This PRD defines the production authentication, authorization, and claims architecture for **Angry-Agent (`agent-ui-container`, `agent-be-container`, `agentrs-be-container`)** integrated into the PolecatWorks ecosystem.
+This architecture contract defines the production authentication, authorization, and claims architecture for **Angry-Agent (`agent-ui-container`, `agent-be-container`)** integrated into the PolecatWorks ecosystem.
 
 It codifies:
 1. **Zero Fake/Dev-Only Auth**: Total elimination of client-controlled identity headers (such as `X-User-ID`, fake mock bearer tokens, or fallback mock users).

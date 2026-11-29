@@ -10,17 +10,18 @@ This is the navigation hub for specifications, Product Requirements Documents (P
 - **[PRDs Registry (`spec/prds/README.md`)](prds/README.md)** — Cross-container product and domain requirements:
   - [Bidirectional Shared Canvas & Live MFE Co-Editing PRD](prds/bidirectional-shared-canvas-mfe-prd.md)
   - [Autonomous Semantic Stewardship, Data Reasoning & Provenance Journey PRD](prds/semantic-steward-and-provenance-journey-prd.md)
-  - [Backend-Specific Keycloak Claims, Service Accounts & Zero-Fake-Auth Architecture PRD](prds/service-claims-and-keycloak-auth-prd.md)
 
-### TDD Build Specifications
-- **[Build Specifications Index (`spec/specs/README.md`)](specs/README.md)** — Ordered TDD build specifications derived from PRDs (`draft` → `complete` → `deprecated`).
-
-### System Architecture
+### Architecture & Platform Contracts
+- **[Architecture & Contracts Registry (`spec/architecture/README.md`)](architecture/README.md)**
+  - [Keycloak Service Auth Contract](architecture/keycloak-service-auth-contract.md)
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — System architecture overview, components, and data flows.
 
-### Container Specifications
-- **[Backend Container PRD (`agent-be-container/spec/prd.md`)](../agent-be-container/spec/prd.md)** — Rust backend (`Axum`, `Tokio`, `rig-core`, `sqlx`) API, SSE, tools, and persistence specifications.
-- **[Frontend Container PRD (`agent-ui-container/spec/prd.md`)](../agent-ui-container/spec/prd.md)** — Angular Micro-Frontend (`Native Federation`, Angular Material) workspace and component specifications.
+### TDD Build Specifications
+- **[Build Specifications Index (`spec/specs/README.md`)](specs/README.md)** — Ordered TDD build specifications derived from PRDs and architecture contracts (`draft` → `complete` → `deprecated`).
+
+### Legacy Container Specifications (Deprecated)
+- **[Backend Container PRD (`agent-be-container/spec/prd.md`)](../agent-be-container/spec/prd.md)** *(deprecated — consolidated into root `spec/`)*
+- **[Frontend Container PRD (`agent-ui-container/spec/prd.md`)](../agent-ui-container/spec/prd.md)** *(deprecated — consolidated into root `spec/`)*
 
 ---
 
@@ -35,9 +36,9 @@ The Angry-Agent application is a full-stack AI agent system divided into two ind
 
 ## Specification Workflow
 
-1. **Product Requirements (`spec/prds/`)** — Capture new domain capabilities, cross-container journeys, and API/UX contracts in focused PRDs and register them in [spec/prds/README.md](prds/README.md).
-2. **TDD Build Specifications (`spec/specs/`)** — Derive ordered implementation and test specifications from PRDs and track their lifecycle (`draft` → `complete` → `deprecated`) in [spec/specs/README.md](specs/README.md).
-3. **Container PRDs (`agent-be-container/spec/`, `agent-ui-container/spec/`)** — Keep container-level PRDs synchronized whenever container functionality, API contracts, or UI behavior changes.
+1. **Product Requirements (`spec/prds/`)** — Capture new product capabilities and user journeys using [PRD_TEMPLATE.md](prds/PRD_TEMPLATE.md) and register them in [spec/prds/README.md](prds/README.md).
+2. **Architecture & Contracts (`spec/architecture/`)** — Capture cross-cutting technical, IAM, and ops contracts in [spec/architecture/README.md](architecture/README.md).
+3. **TDD Build Specifications (`spec/specs/`)** — Derive ordered implementation and test specifications and track their lifecycle (`draft` → `complete` → `deprecated`) in [spec/specs/README.md](specs/README.md).
 
 ---
 
@@ -48,7 +49,7 @@ The Angry-Agent application is a full-stack AI agent system divided into two ind
 - **Module Federation:** `@angular-architects/native-federation` remote (`./routes` mapped to `remote.routes.ts`)
 - **Package Manager:** `npm`
 - **Testing:** `make agent-ui-test` (`ng test --watch=false` / Vitest)
-- **Auth:** Currently mocked via headers (`X-User-ID`); see [Keycloak Auth PRD](prds/service-claims-and-keycloak-auth-prd.md) for production OIDC migration.
+- **Auth:** Production OIDC/JWKS via `Mfe-shell`; see [Keycloak Service Auth Contract](architecture/keycloak-service-auth-contract.md).
 
 ### Backend Container (`agent-be-container`)
 - **Framework:** Rust with Axum and Tokio

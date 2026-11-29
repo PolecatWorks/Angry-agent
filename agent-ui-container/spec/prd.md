@@ -1,5 +1,11 @@
 # Agent UI Container Specification (PRD)
 
+- **Status**: `deprecated`
+- **Superseded By**: [`spec/prds/bidirectional-shared-canvas-mfe-prd.md`](../../spec/prds/bidirectional-shared-canvas-mfe-prd.md), [`spec/architecture/keycloak-service-auth-contract.md`](../../spec/architecture/keycloak-service-auth-contract.md), and [`spec/specs/README.md`](../../spec/specs/README.md)
+
+> [!WARNING]
+> This legacy container-level PRD is preserved for historical auditability only. Active product requirements and architecture contracts live in root [`spec/prds/`](../../spec/prds/README.md) and [`spec/architecture/`](../../spec/architecture/README.md).
+
 ## 1. Introduction
 
 The `agent-ui-container` is the frontend application of the AI Agent application. It provides an intuitive web interface for users to interact with the Rust (`agent-be-container`) AI agent backend. The container is designed as an independent Micro-Frontend (MFE) that can be developed, tested, and deployed in isolation or embedded within a larger shell application.
