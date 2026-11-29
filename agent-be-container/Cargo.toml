@@ -37,7 +37,9 @@ clap = { version = "4.6.9", features = ["derive"] }
 serde_yaml = "0.9.34"
 base64 = "0.23.1"
 url = { version = "2", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 [dev-dependencies]
-reqwest = { version = "0.12", features = ["json"] }
 axum-test = "17"
+rand = "0.8"
+rsa = "0.9"

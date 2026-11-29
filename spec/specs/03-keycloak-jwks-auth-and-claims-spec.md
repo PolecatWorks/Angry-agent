@@ -1,19 +1,19 @@
 # Spec 03: Keycloak JWKS Authentication, `angry-agent-api` Claims Gatekeeper & `angry-agent-sa` Service Auth
 
-- **Status**: `draft`
-- **Derived From**: [service-claims-and-keycloak-auth-prd.md](../prds/service-claims-and-keycloak-auth-prd.md)
+- **Status**: `complete`
+- **Derived From**: [keycloak-service-auth-contract.md](../architecture/keycloak-service-auth-contract.md)
 - **Dependencies**: [01-ui-bidirectional-mfe-canvas-spec.md](./01-ui-bidirectional-mfe-canvas-spec.md), [02-be-shared-canvas-tools-and-endpoints-spec.md](./02-be-shared-canvas-tools-and-endpoints-spec.md)
 
 ---
 
 ## 1. Objective
 
-Implement OIDC Bearer token verification via Keycloak JWKS and domain-specific claims enforcement across `Angry-agent`'s frontend (`agent-ui-container`) and backend (`agent-be-container` / `agentrs-be-container`), with **zero dev/fake auth bypasses** (complete elimination of `X-User-ID` or fallback mock headers):
-1. **Frontend Integration (`agent-ui-container`)**: Consume `SharedContextService.getAccessToken()` from `@polecatworks/mfe-shared` and attach Bearer token to all `/api/*` HTTP and SSE requests.
+Implement OIDC Bearer token verification via Keycloak JWKS and domain-specific claims enforcement across `Angry-agent`'s frontend (`agent-ui-container`) and backend (`agent-be-container` / `agentrs-be-container`), with **zero dev/fake auth bypasses** (complete elimination of static PEM keys and fallback mock headers):
+1. **Frontend Integration (`agent-ui-container`)**: Consume `SharedContextService.getAccessToken()` from `@polecatworks/mfe-shared` and attach Bearer token to `/api/*` HTTP and SSE requests.
 2. **Backend JWKS Gatekeeper (`agent-be-container`)**: Validate OIDC tokens against Keycloak JWKS, verify audience `aud: ["angry-agent-api"]`, and extract canonical `user_id = sub`.
 3. **Role Enforcement**: Enforce `agent:execute`, `agent:create`, and `agent:admin` from `resource_access["angry-agent-api"].roles`.
 4. **Ecosystem Realm Groups Integration**: Compatible with roles granted via `DataAgentAdmins` and `DataAgentUsers` realm groups.
-5. **Machine-to-Machine Outbound Auth (`angry-agent-sa`)**: Mint client credentials tokens to authenticate outbound calls to `Graphrag` (`aud: graphrag-api`) and `data-engine` (`aud: data-engine-api`).
+5. **Machine-to-Machine Outbound Auth (`angry-agent-sa`)**: `M2mTokenClient` (`client_credentials` with expiry caching) to authenticate outbound calls to `Graphrag` (`aud: graphrag-api`) and `data-engine` (`aud: data-engine-api`).
 
 ---
 
@@ -26,15 +26,15 @@ flowchart TD
         UI_Interceptor["Angular AuthInterceptor (agent-ui-container)"]
     end
 
-    subgraph Backend ["agent-be-container / agentrs-be-container"]
-        AuthMiddleware["FastAPI / Axum Auth Middleware"]
-        JWKS["Keycloak JWKS Verifier"]
-        ClaimsGate["AngryAgentClaims Gatekeeper"]
-        AgentEngine["LangGraph / Rig Agent Loop"]
+    subgraph Backend ["agent-be-container (Rust / Axum)"]
+        AuthMiddleware["Axum JWKS Auth Middleware (src/auth.rs)"]
+        JWKS["JwksVerifier (TTL + kid Cache)"]
+        ClaimsGate["AuthClaims Role Gatekeeper"]
+        AgentEngine["Agent Engine"]
     end
 
     subgraph Downstream ["Ecosystem Downstream Services"]
-        SA_Vault["angry-agent-sa Credentials"]
+        SA_Vault["M2mTokenClient (angry-agent-sa)"]
         Graphrag["GraphRAG MCP (/api/graphrag/v1/mcp)"]
         DataEngine["Data-Engine MCP (/api/data-engine/v1/mcp)"]
     end
@@ -42,7 +42,7 @@ flowchart TD
     SharedCtx -->|getAccessToken()| UI_Interceptor
     UI_Interceptor -->|Bearer <JWT>| AuthMiddleware
     AuthMiddleware -->|Verify Signature & aud: angry-agent-api| JWKS
-    AuthMiddleware -->|Authenticated UserContext| ClaimsGate
+    AuthMiddleware -->|AuthenticatedUser + AuthClaims| ClaimsGate
     ClaimsGate -->|"role: agent:execute"| AgentEngine
     AgentEngine -->|Mint SA Token| SA_Vault
     SA_Vault -->|Bearer SA Token| Graphrag & DataEngine
@@ -52,19 +52,19 @@ flowchart TD
 
 ## 3. Configuration & Error Handling Contract
 
-### 3.1 Backend Auth Configuration
-Defined in backend configuration (env prefix `ANGRY_AGENT__AUTH__*`, zero hardcoded defaults, fail-fast startup validation):
-- `issuer_url: String` — Keycloak realm URL (e.g. `http://keycloak-keycloakx-http.auth.svc.cluster.local/auth/realms/sw-dev`)
-- `jwks_url: String` — Keycloak JWKS certs URL
-- `expected_audience: String` (default: `"angry-agent-api"`)
-- `jwks_cache_ttl_seconds: u64` (default: 300)
-- `sa_client_id: String` (default: `"angry-agent-sa"`)
-- `sa_client_secret_file: String` — Path to mounted secret key
+### 3.1 Backend Auth Configuration (`AuthConfig`)
+Defined in backend configuration (zero hardcoded defaults, fail-fast startup validation):
+- `issuer_url: Url` — Keycloak realm URL (e.g. `http://keycloak-keycloakx-http.auth.svc.cluster.local/auth/realms/dev`)
+- `jwks_url: Url` — Keycloak JWKS certs URL (e.g. `http://keycloak-keycloakx-http.auth.svc.cluster.local/auth/realms/dev/protocol/openid-connect/certs`)
+- `expected_audience: String` (e.g. `"angry-agent-api"`)
+- `client_id: String` (e.g. `"angry-agent-api"`)
+- `jwks_cache_ttl_seconds: u64` (e.g. `300`, must be `> 0`)
 
 ### 3.2 Error Responses
-- Missing `Authorization` header $\rightarrow$ `401 Unauthorized` (`{"error": "MissingBearerToken"}`)
-- Invalid / Expired / Wrong audience token $\rightarrow$ `401 Unauthorized` (`{"error": "InvalidToken"}`)
-- Missing required role $\rightarrow$ `403 Forbidden` (`{"error": "InsufficientRole", "required": "agent:execute"}`)
+- Missing `Authorization` header → `401 Unauthorized` (`{"error": "Bearer token required"}`)
+- Invalid / Expired / Wrong audience token → `401 Unauthorized` (`{"error": "Invalid or expired JWT token: ..."}`)
+- JWKS unreachable → `503 Service Unavailable`
+- Missing required role → `403 Forbidden` (`{"error": "Insufficient role: required '...'"}`)
 
 ---
 
