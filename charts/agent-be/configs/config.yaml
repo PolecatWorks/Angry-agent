@@ -4,9 +4,11 @@ webservice:
   prefix: "/api/angry-agent/v1"
 
 auth:
-  jwt_public_key: REPLACE_WITH_KEYCLOAK_RS256_PUBLIC_KEY
-  jwt_issuer: https://keycloak.example.com/realms/dev
-  jwt_audience: angry-agent-api
+  issuer_url: "http://keycloak-keycloakx-http.auth.svc.cluster.local/auth/realms/dev"
+  jwks_url: "http://keycloak-keycloakx-http.auth.svc.cluster.local/auth/realms/dev/protocol/openid-connect/certs"
+  expected_audience: "angry-agent-api"
+  client_id: "angry-agent-api"
+  jwks_cache_ttl_seconds: 300
 
 persistence:
   db:

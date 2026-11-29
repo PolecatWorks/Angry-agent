@@ -508,9 +508,32 @@ async fn test_agent_definitions_crud() {
 
 #[tokio::test]
 async fn test_prefixed_routing_and_auth_middleware() {
-    use agentrs_be::auth::auth_middleware;
+    use agentrs_be::auth::{auth_middleware, JwksVerifier};
     use agentrs_be::config::AuthConfig;
+    use base64::Engine;
+    use jsonwebtoken::{encode, jwk::JwkSet, Algorithm, EncodingKey, Header};
+    use rsa::pkcs8::EncodePrivateKey;
+    use rsa::traits::PublicKeyParts;
+    use rsa::{RsaPrivateKey, RsaPublicKey};
     use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let mut rng = rand::thread_rng();
+    let priv_key = RsaPrivateKey::new(&mut rng, 2048).unwrap();
+    let pub_key = RsaPublicKey::from(&priv_key);
+    let pem = priv_key.to_pkcs8_pem(rsa::pkcs8::LineEnding::LF).unwrap();
+    let enc_key = EncodingKey::from_rsa_pem(pem.as_bytes()).unwrap();
+    let jwks: JwkSet = serde_json::from_value(json!({
+        "keys": [{
+            "kty": "RSA",
+            "kid": "angry-int-kid",
+            "use": "sig",
+            "alg": "RS256",
+            "n": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pub_key.n().to_bytes_be()),
+            "e": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pub_key.e().to_bytes_be()),
+        }]
+    }))
+    .unwrap();
 
     let store = agentrs_be::session_store::SessionStore::new();
     let catalog = agentrs_be::catalog::FormCatalog::new();
@@ -520,35 +543,85 @@ async fn test_prefixed_routing_and_auth_middleware() {
         pool: None,
     };
 
-    let auth_config = Arc::new(Some(AuthConfig {
-        jwt_public_key: "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqcAgTagDgfhm3VCxV4FA\nWl3Yos4/f9xyFNkJwkudV4b52KcLSHomBEVFfIb65CnSJUHIs8E0vLda3wmZTNdc\nld9K7a4stkfItDGd1JJKqAZNiYlWkgwwMj+TeQUt4mbiVUvt2KZY78r4RlrKE1w7\nGuzs711R/HZz7mz4FFiNAR4GRynZHH6BLbIJA8EJ+JvtRJZ59tybWpuZt5bUUbxv\n9V1fQsF2HR6jCvt/OnctqarMfHm3B/0Ko0EtXCNhzJIqlByvw1n8u0pDEMoLUkOv\neXvigynPOk29FEEYji+UOEvZZHMpMHqgZukUr9dDKYysj18mr06zgpy9HWxEXU1J\n4wIDAQAB\n-----END PUBLIC KEY-----".to_string(),
-        jwt_issuer: "https://keycloak.example.com/realms/test".to_string(),
-        jwt_audience: "angry-agent-api".to_string(),
-    }));
+    let auth_config = AuthConfig {
+        issuer_url: url::Url::parse("http://keycloak.k8s/auth/realms/dev").unwrap(),
+        jwks_url: url::Url::parse(
+            "http://keycloak.k8s/auth/realms/dev/protocol/openid-connect/certs",
+        )
+        .unwrap(),
+        expected_audience: "angry-agent-api".to_string(),
+        client_id: "angry-agent-api".to_string(),
+        jwks_cache_ttl_seconds: 300,
+    };
+    let verifier = Arc::new(JwksVerifier::with_static_jwks(auth_config, jwks));
 
     let app = agentrs_be::api::create_prefixed_router(state, "/api/angry-agent/v1")
         .layer(axum::middleware::from_fn(auth_middleware))
-        .layer(axum::Extension(auth_config));
+        .layer(axum::Extension(verifier));
 
     let server = TestServer::new(app).unwrap();
 
-    // 1. Health check should remain public under /health and /api/angry-agent/v1/health
-    let resp1 = server.get("/health").await;
-    assert_eq!(resp1.status_code(), StatusCode::OK);
+    let sign = |roles: &[&str]| {
+        let exp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            + 300;
+        let claims = json!({
+            "sub": "user-123",
+            "iss": "http://keycloak.k8s/auth/realms/dev",
+            "aud": ["angry-agent-api"],
+            "exp": exp,
+            "preferred_username": "alice",
+            "resource_access": {
+                "angry-agent-api": { "roles": roles }
+            }
+        });
+        let mut h = Header::new(Algorithm::RS256);
+        h.kid = Some("angry-int-kid".to_string());
+        encode(&h, &claims, &enc_key).unwrap()
+    };
 
-    let resp2 = server.get("/api/angry-agent/v1/health").await;
-    assert_eq!(resp2.status_code(), StatusCode::OK);
+    // 1. Health check remains public under /health and /api/angry-agent/v1/health
+    assert_eq!(server.get("/health").await.status_code(), StatusCode::OK);
+    assert_eq!(
+        server.get("/api/angry-agent/v1/health").await.status_code(),
+        StatusCode::OK
+    );
 
-    // 2. Protected endpoint without token should return 401 Unauthorized
+    // 2. Protected endpoint without token -> 401 Unauthorized
     let resp_no_auth = server.get("/api/angry-agent/v1/threads").await;
     assert_eq!(resp_no_auth.status_code(), StatusCode::UNAUTHORIZED);
+    assert!(resp_no_auth.text().contains("Bearer token required"));
 
-    // 3. Protected endpoint with invalid bearer token should return 401
+    // 3. Protected endpoint with invalid bearer token -> 401
     let resp_bad_token = server
         .get("/api/angry-agent/v1/threads")
         .add_header("Authorization", "Bearer invalid-jwt-token")
         .await;
     assert_eq!(resp_bad_token.status_code(), StatusCode::UNAUTHORIZED);
+
+    // 4. Valid agent:execute token succeeds on GET /threads -> 200, but 403 on DELETE /threads/x
+    let exec_token = sign(&["agent:execute"]);
+    let resp_exec = server
+        .get("/api/angry-agent/v1/threads")
+        .add_header("Authorization", format!("Bearer {exec_token}"))
+        .await;
+    assert_eq!(resp_exec.status_code(), StatusCode::OK);
+
+    let resp_del_forbidden = server
+        .delete("/api/angry-agent/v1/threads/t-1")
+        .add_header("Authorization", format!("Bearer {exec_token}"))
+        .await;
+    assert_eq!(resp_del_forbidden.status_code(), StatusCode::FORBIDDEN);
+
+    // 5. Valid agent:execute token rejected on POST /agents -> 403, agent:create allowed
+    let resp_create_forbidden = server
+        .post("/api/angry-agent/v1/agents")
+        .add_header("Authorization", format!("Bearer {exec_token}"))
+        .json(&json!({ "name": "A", "content": "B" }))
+        .await;
+    assert_eq!(resp_create_forbidden.status_code(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

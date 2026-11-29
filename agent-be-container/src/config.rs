@@ -54,34 +54,40 @@ impl WebServerConfig {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AuthConfig {
-    pub jwt_public_key: String,
-    pub jwt_issuer: String,
-    pub jwt_audience: String,
+    pub issuer_url: Url,
+    pub jwks_url: Url,
+    pub expected_audience: String,
+    pub client_id: String,
+    pub jwks_cache_ttl_seconds: u64,
 }
 
 impl AuthConfig {
-    pub fn decoding_key(&self) -> Result<jsonwebtoken::DecodingKey, jsonwebtoken::errors::Error> {
-        let pem = self.jwt_public_key.replace("\\n", "\n");
-        jsonwebtoken::DecodingKey::from_rsa_pem(pem.as_bytes())
-    }
-
     pub fn validate(&self) -> Result<(), ConfigError> {
-        if self.jwt_public_key.trim().is_empty() {
+        if !matches!(self.issuer_url.scheme(), "http" | "https") {
+            return Err(ConfigError::InvalidAuthConfig(format!(
+                "issuer_url must use http or https scheme: {}",
+                self.issuer_url
+            )));
+        }
+        if !matches!(self.jwks_url.scheme(), "http" | "https") {
+            return Err(ConfigError::InvalidAuthConfig(format!(
+                "jwks_url must use http or https scheme: {}",
+                self.jwks_url
+            )));
+        }
+        if self.expected_audience.trim().is_empty() {
             return Err(ConfigError::InvalidAuthConfig(
-                "jwt_public_key cannot be empty".to_string(),
+                "expected_audience cannot be empty".to_string(),
             ));
         }
-        self.decoding_key().map_err(|e| {
-            ConfigError::InvalidAuthConfig(format!("invalid jwt_public_key RSA PEM: {e}"))
-        })?;
-        if self.jwt_issuer.trim().is_empty() {
+        if self.client_id.trim().is_empty() {
             return Err(ConfigError::InvalidAuthConfig(
-                "jwt_issuer cannot be empty".to_string(),
+                "client_id cannot be empty".to_string(),
             ));
         }
-        if self.jwt_audience.trim().is_empty() {
+        if self.jwks_cache_ttl_seconds == 0 {
             return Err(ConfigError::InvalidAuthConfig(
-                "jwt_audience cannot be empty".to_string(),
+                "jwks_cache_ttl_seconds must be greater than 0".to_string(),
             ));
         }
         Ok(())
@@ -362,82 +368,70 @@ mod tests {
         assert!(cfg.validate().is_ok());
     }
 
-    const TEST_RSA_PUBLIC_KEY_PEM: &str = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqcAgTagDgfhm3VCxV4FA\nWl3Yos4/f9xyFNkJwkudV4b52KcLSHomBEVFfIb65CnSJUHIs8E0vLda3wmZTNdc\nld9K7a4stkfItDGd1JJKqAZNiYlWkgwwMj+TeQUt4mbiVUvt2KZY78r4RlrKE1w7\nGuzs711R/HZz7mz4FFiNAR4GRynZHH6BLbIJA8EJ+JvtRJZ59tybWpuZt5bUUbxv\n9V1fQsF2HR6jCvt/OnctqarMfHm3B/0Ko0EtXCNhzJIqlByvw1n8u0pDEMoLUkOv\neXvigynPOk29FEEYji+UOEvZZHMpMHqgZukUr9dDKYysj18mr06zgpy9HWxEXU1J\n4wIDAQAB\n-----END PUBLIC KEY-----";
-
     #[test]
-    fn validate_accepts_valid_auth_config_with_rsa_pem() {
+    fn validate_accepts_valid_jwks_auth_config() {
         let cfg = ServiceConfig {
             auth: Some(AuthConfig {
-                jwt_public_key: TEST_RSA_PUBLIC_KEY_PEM.to_string(),
-                jwt_issuer: "https://issuer".to_string(),
-                jwt_audience: "aud".to_string(),
+                issuer_url: Url::parse("http://keycloak.k8s/auth/realms/dev").unwrap(),
+                jwks_url: Url::parse(
+                    "http://keycloak.k8s/auth/realms/dev/protocol/openid-connect/certs",
+                )
+                .unwrap(),
+                expected_audience: "angry-agent-api".to_string(),
+                client_id: "angry-agent-api".to_string(),
+                jwks_cache_ttl_seconds: 300,
             }),
             ..base_service_config()
         };
         assert!(cfg.validate().is_ok());
-
-        let cfg_escaped_newlines = ServiceConfig {
-            auth: Some(AuthConfig {
-                jwt_public_key: TEST_RSA_PUBLIC_KEY_PEM.replace('\n', "\\n"),
-                jwt_issuer: "https://issuer".to_string(),
-                jwt_audience: "aud".to_string(),
-            }),
-            ..base_service_config()
-        };
-        assert!(cfg_escaped_newlines.validate().is_ok());
     }
 
     #[test]
     fn validate_rejects_invalid_auth_config() {
-        let cfg = ServiceConfig {
-            auth: Some(AuthConfig {
-                jwt_public_key: "   ".to_string(),
-                jwt_issuer: "https://issuer".to_string(),
-                jwt_audience: "aud".to_string(),
-            }),
-            ..base_service_config()
+        let base_auth = AuthConfig {
+            issuer_url: Url::parse("http://keycloak.k8s/auth/realms/dev").unwrap(),
+            jwks_url: Url::parse(
+                "http://keycloak.k8s/auth/realms/dev/protocol/openid-connect/certs",
+            )
+            .unwrap(),
+            expected_audience: "angry-agent-api".to_string(),
+            client_id: "angry-agent-api".to_string(),
+            jwks_cache_ttl_seconds: 300,
         };
-        assert!(matches!(
-            cfg.validate(),
-            Err(ConfigError::InvalidAuthConfig(_))
-        ));
 
-        let cfg_malformed_pem = ServiceConfig {
+        let cfg_bad_scheme = ServiceConfig {
             auth: Some(AuthConfig {
-                jwt_public_key: "not-a-valid-rsa-pem".to_string(),
-                jwt_issuer: "https://issuer".to_string(),
-                jwt_audience: "aud".to_string(),
+                issuer_url: Url::parse("ftp://keycloak.k8s/realm").unwrap(),
+                ..base_auth.clone()
             }),
             ..base_service_config()
         };
         assert!(matches!(
-            cfg_malformed_pem.validate(),
-            Err(ConfigError::InvalidAuthConfig(_))
-        ));
-
-        let cfg_empty_issuer = ServiceConfig {
-            auth: Some(AuthConfig {
-                jwt_public_key: TEST_RSA_PUBLIC_KEY_PEM.to_string(),
-                jwt_issuer: "".to_string(),
-                jwt_audience: "aud".to_string(),
-            }),
-            ..base_service_config()
-        };
-        assert!(matches!(
-            cfg_empty_issuer.validate(),
+            cfg_bad_scheme.validate(),
             Err(ConfigError::InvalidAuthConfig(_))
         ));
 
         let cfg_empty_aud = ServiceConfig {
             auth: Some(AuthConfig {
-                jwt_public_key: TEST_RSA_PUBLIC_KEY_PEM.to_string(),
-                jwt_issuer: "https://issuer".to_string(),
-                jwt_audience: " ".to_string(),
+                expected_audience: " ".to_string(),
+                ..base_auth.clone()
             }),
             ..base_service_config()
         };
         assert!(matches!(
             cfg_empty_aud.validate(),
+            Err(ConfigError::InvalidAuthConfig(_))
+        ));
+
+        let cfg_zero_ttl = ServiceConfig {
+            auth: Some(AuthConfig {
+                jwks_cache_ttl_seconds: 0,
+                ..base_auth
+            }),
+            ..base_service_config()
+        };
+        assert!(matches!(
+            cfg_zero_ttl.validate(),
             Err(ConfigError::InvalidAuthConfig(_))
         ));
     }

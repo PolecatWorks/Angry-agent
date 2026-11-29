@@ -34,11 +34,64 @@ environments:
 
 ---
 kind: Deploy
+type: kubernetes
+name: mock-jwks
+description: "Ephemeral JWKS server for RS256 Bearer token verification in integration tests"
+spec:
+  manifests:
+    - apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: mock-jwks-config
+      data:
+        jwks.json: |
+          {"keys": [{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": "test-key-1", "n": "rNHTWlN9v3nCvJ1k48OWAJYUD6qfI_aHd7GKRp3U2aEsN2tbdI25zO32YpXl8g0s1PPHAbNi5mCih6FEz3wLJA8k2b7wEmfH3p0heov75LpSpRA1IkGWcTYiSvqMSc2DmiWMjQKdeY_48P_R9W20wmA0qrMb9Qa1QHMitDaHk6lBkA6yL5dhLriy2qgRyVF-gnDzuXJ_2w9hAND5mVj3PbIzujlz1F6pf7XSgcUGVgj1y_YquUM_eviCu-1eG4or_YcSwmfKcZ_vr8lTmzbB0aNuh1lyA4mQJBn1Ma6BnMSBbCEfpYTgs59CHdbsaHeSxjN8aj7YqWMfqhqGZBu7mw", "e": "AQAB"}]}
+    - apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: mock-jwks
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: mock-jwks
+        template:
+          metadata:
+            labels:
+              app: mock-jwks
+          spec:
+            containers:
+              - name: mock-jwks
+                image: python:3.12-alpine
+                command: ["python3", "-m", "http.server", "8080", "--directory", "/jwks"]
+                ports:
+                  - containerPort: 8080
+                volumeMounts:
+                  - name: jwks-vol
+                    mountPath: /jwks
+            volumes:
+              - name: jwks-vol
+                configMap:
+                  name: mock-jwks-config
+    - apiVersion: v1
+      kind: Service
+      metadata:
+        name: mock-jwks
+      spec:
+        ports:
+          - port: 8080
+            targetPort: 8080
+        selector:
+          app: mock-jwks
+
+---
+kind: Deploy
 type: helm
 name: agent-be
 description: "Deploy the backend agent"
 dependencies:
   - deploy.angry-agent-secrets
+  - deploy.mock-jwks
 source:
   path: charts/agent-be
 include:
@@ -50,18 +103,11 @@ spec:
         url: http://0.0.0.0:8080/agent-be
         prefix: "/api/angry-agent/v1"
       auth:
-        jwt_public_key: |
-          -----BEGIN PUBLIC KEY-----
-          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAph+QsjO1eU+ysJ/NnWrT
-          7PNnMTe76rQKMIGbEzeFX2n6hIA2cJ2JBNEqXohDS3hJCKre9ARD4Ly6Mo2Gq8+T
-          o0K05QmQs6Qj0c4Iij2UwnCMyurrpN7SveHj4525yUZ6BxGS/InsvmZgbNe3KVXR
-          nNT7LEcD+p5Y3Nl6mprcViBfGdGOn1D6/wgNpqkbAP1fIQ/8oTP4mJx8nuEWQlxP
-          Vgpcbkg0q0DP35+RibAfXxFXhGWRqt79qDmsfpAELkKBVFVMp45LMN4Pz6D28z77
-          /TUT4luoTE72TdOfx/2vtm/O0KSsYmWN9uiscSvd2Dh1jwMfDglLLeWmLO/uYiou
-          PQIDAQAB
-          -----END PUBLIC KEY-----
-        jwt_issuer: https://keycloak.example.com/realms/dev
-        jwt_audience: angry-agent-api
+        issuer_url: "http://mock-jwks:8080"
+        jwks_url: "http://mock-jwks:8080/jwks.json"
+        expected_audience: "angry-agent-api"
+        client_id: "angry-agent-api"
+        jwks_cache_ttl_seconds: 300
       persistence:
         db:
           connection:

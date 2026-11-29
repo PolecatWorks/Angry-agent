@@ -179,18 +179,23 @@ fn run_start_cmd(config_path: &Path, secrets_path: Option<&Path>) -> Result<(), 
             .allow_methods(Any)
             .allow_headers(Any);
 
-        let auth_config_arc = Arc::new(cfg.auth.clone());
-
         let prefix = &cfg.webservice.prefix;
         let mut app = create_prefixed_router(state, prefix)
             .layer(cors)
             .layer(TraceLayer::new_for_http());
 
-        // Attach auth middleware if auth is configured
-        if cfg.auth.is_some() {
+        // Attach JWKS auth middleware when auth is configured
+        if let Some(ref auth_cfg) = cfg.auth {
+            let verifier = Arc::new(
+                agentrs_be::auth::JwksVerifier::new(auth_cfg.clone()).map_err(|e| {
+                    BootError::Config(agentrs_be::error::ConfigError::InvalidAuthConfig(
+                        e.to_string(),
+                    ))
+                })?,
+            );
             app = app
                 .layer(axum::middleware::from_fn(auth_middleware))
-                .layer(axum::Extension(auth_config_arc));
+                .layer(axum::Extension(verifier));
         }
 
         // 5. Bind TcpListener before starting HaMS or marking ready
