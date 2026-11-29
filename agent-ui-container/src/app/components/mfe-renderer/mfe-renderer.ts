@@ -130,11 +130,13 @@ export class MfeRenderer implements AfterViewInit, OnChanges, OnDestroy {
       }
     } catch (err) {
       console.error(`Failed to load ${exposedModule} from ${this.mfe}`, err);
-      this.container.nativeElement.innerHTML = `
-        <div style="color: #ff4d4d; padding: 10px; border: 1px solid #ff4d4d; border-radius: 4px; font-family: monospace; font-size: 12px; background: rgba(255, 77, 77, 0.1);">
-          Error loading MFE ${this.mfe}: ${exposedModule}
-        </div>
-      `;
+      const hostEl = this.container.nativeElement as HTMLElement;
+      hostEl.replaceChildren();
+      const errorBox = document.createElement('div');
+      errorBox.style.cssText =
+        'color: #ff4d4d; padding: 10px; border: 1px solid #ff4d4d; border-radius: 4px; font-family: monospace; font-size: 12px; background: rgba(255, 77, 77, 0.1);';
+      errorBox.textContent = `Error loading MFE ${this.mfe}: ${exposedModule}`;
+      hostEl.appendChild(errorBox);
     }
   }
 

@@ -745,3 +745,72 @@ async fn test_data_engine_visuals_and_topology_canvases_workflow() {
     assert!(patch_topo_sse.contains("STATE_DELTA"));
     assert!(patch_topo_sse.contains("field_anatomy"));
 }
+
+#[tokio::test]
+async fn test_chat_persists_user_and_assistant_without_duplicates_and_contract_fixes() {
+    let state = agentrs_be::api::AppState {
+        store: agentrs_be::session_store::SessionStore::new(),
+        catalog: agentrs_be::catalog::FormCatalog::new(),
+        pool: None,
+    };
+    let server = TestServer::new(agentrs_be::api::create_router(state)).unwrap();
+    let thread_id = "thread-contract-repair-01";
+
+    // 1. POST /api/chat with canvas_context
+    let chat_resp = server
+        .post("/api/chat")
+        .add_header("X-User-ID", "user-contract")
+        .json(&json!({
+            "thread_id": thread_id,
+            "message": "Hello agent!",
+            "canvas_context": { "active_widget": "personal_data_form" }
+        }))
+        .await;
+    assert_eq!(chat_resp.status_code(), StatusCode::ACCEPTED);
+
+    // Give background task a moment to complete execute_turn
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    // 2. GET /api/threads/{id}/history returns exactly 1 user + 1 assistant message
+    let hist_resp = server
+        .get(&format!("/api/threads/{thread_id}/history"))
+        .add_header("X-User-ID", "user-contract")
+        .await;
+    assert_eq!(hist_resp.status_code(), StatusCode::OK);
+    let hist_json: serde_json::Value = hist_resp.json();
+    let msgs = hist_json["messages"].as_array().expect("messages array");
+    assert_eq!(
+        msgs.len(),
+        2,
+        "Expected 1 user + 1 assistant message, got: {msgs:?}"
+    );
+    assert_eq!(msgs[0]["type"], "user");
+    assert_eq!(msgs[0]["content"], "Hello agent!");
+    assert_eq!(msgs[1]["type"], "assistant");
+    assert!(
+        !msgs[1]["content"].as_str().unwrap_or_default().is_empty(),
+        "Assistant reply must not be empty"
+    );
+
+    // 3. Partial PUT /api/threads/{id} with only title succeeds (no 422)
+    let update_resp = server
+        .put(&format!("/api/threads/{thread_id}"))
+        .add_header("X-User-ID", "user-contract")
+        .json(&json!({ "title": "Renamed Thread" }))
+        .await;
+    assert_eq!(update_resp.status_code(), StatusCode::OK);
+
+    // 4. PATCH visualization with empty patches: [] applies payload.content
+    let viz_id = uuid::Uuid::new_v4().to_string();
+    let patch_resp = server
+        .patch(&format!("/api/threads/{thread_id}/visualizations/{viz_id}"))
+        .add_header("X-User-ID", "user-contract")
+        .json(&json!({
+            "content": { "city": "London" },
+            "patches": []
+        }))
+        .await;
+    assert_eq!(patch_resp.status_code(), StatusCode::OK);
+    let patch_json: serde_json::Value = patch_resp.json();
+    assert_eq!(patch_json["visualization"]["content"]["city"], "London");
+}

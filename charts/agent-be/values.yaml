@@ -41,7 +41,7 @@ serviceAccount:
 
 podAnnotations:
   prometheus.io/path: /hams/metrics
-  prometheus.io/port: "8179"
+  prometheus.io/port: "8079"
   prometheus.io/scrape: "true"
 
 podSecurityContext: {}

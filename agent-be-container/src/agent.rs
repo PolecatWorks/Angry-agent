@@ -48,6 +48,12 @@ impl AgentEngine {
             message_id: message_id.clone(),
         });
 
+        let mut assistant_reply = String::new();
+        let mut emit_text = |text: &str| {
+            assistant_reply.push_str(text);
+            broadcaster.send_text_delta(&message_id, text);
+        };
+
         // 2. Inspect intent and dynamic tool actuation
         // Supports automatic simulation / offline execution or LLM integration
         let lower = user_message.to_lowercase();
@@ -96,17 +102,13 @@ impl AgentEngine {
             }
 
             broadcaster.send_custom("LOAD_MFE", payload);
-            broadcaster.send_text_delta(
-                &message_id,
-                &format!("Switching active workspace to {}.", target_form),
-            );
+            emit_text(&format!("Switching active workspace to {}.", target_form));
         } else if lower.contains("submit") || lower.contains("submit form") {
             broadcaster.send_custom(
                 "REQUEST_SUBMIT_APPROVAL",
                 json!({ "summary": "Ready to submit the current form data." }),
             );
-            broadcaster.send_text_delta(
-                &message_id,
+            emit_text(
                 "I have prepared the form for submission. Please confirm on the interactive card to proceed.",
             );
         } else if (lower.contains("populate")
@@ -186,10 +188,7 @@ impl AgentEngine {
                 broadcaster.send_state_delta(patch);
             }
 
-            broadcaster.send_text_delta(
-                &message_id,
-                "I have updated the active workspace state according to your request.",
-            );
+            emit_text("I have updated the active workspace state according to your request.");
         } else {
             // General conversational query (e.g. "what is currently in the form?")
             if lower.contains("what is") || lower.contains("current") {
@@ -199,22 +198,23 @@ impl AgentEngine {
                         form.form_id,
                         serde_json::to_string_pretty(&form.current_data).unwrap_or_default()
                     );
-                    broadcaster.send_text_delta(&message_id, &summary);
+                    emit_text(&summary);
                 } else {
-                    broadcaster.send_text_delta(&message_id, "There is no form currently active.");
+                    emit_text("There is no form currently active.");
                 }
             } else {
-                broadcaster.send_text_delta(
-                    &message_id,
+                emit_text(
                     "I am ready to help you inspect, populate, or validate your form. How would you like to proceed?",
                 );
             }
         }
 
         // 3. Text Message End
-        broadcaster.send(crate::models::AgUiEvent::TextMessageEnd { message_id });
+        broadcaster.send(crate::models::AgUiEvent::TextMessageEnd {
+            message_id: message_id.clone(),
+        });
 
-        // Record messages into session
+        // Record both user and assistant messages into session
         let now = chrono::Utc::now().timestamp_millis();
         session.messages.push(ChatMessage {
             id: Uuid::new_v4().to_string(),
@@ -222,8 +222,14 @@ impl AgentEngine {
             content: user_message,
             created_at: now,
         });
+        session.messages.push(ChatMessage {
+            id: message_id,
+            role: crate::models::MessageRole::Assistant,
+            content: assistant_reply,
+            created_at: now + 1,
+        });
 
-        session.updated_at = now;
+        session.updated_at = now + 1;
         session
     }
 }

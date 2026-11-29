@@ -29,7 +29,7 @@
       <div class="overflow-x-auto">
         <div *ngIf="!isJsonView(viz.id)">
           <app-mfe-renderer
-            [mfe]="viz.provider"
+            [mfe]="getMfeName(viz)"
             [component]="viz.component"
             [content]="viz.content"
             [attributions]="viz.attributions ?? []"
