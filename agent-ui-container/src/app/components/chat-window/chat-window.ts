@@ -148,12 +148,13 @@ export class ChatWindow implements OnInit, AfterViewChecked, OnDestroy {
         let aiMessagesGroup = [];
 
         for (const msg of rawMessages) {
-            if (msg.type === 'human' || msg.type === 'error') {
+            const role = (msg.type as string) || '';
+            if (role === 'human' || role === 'user' || role === 'error') {
                 if (currentAiGroup) {
                     processed.push(currentAiGroup);
                     currentAiGroup = null;
                 }
-                processed.push(msg);
+                processed.push(role === 'user' ? { ...msg, type: 'human' } : msg);
             } else {
                 if (!currentAiGroup) {
                     // Start a new AI group
@@ -171,7 +172,7 @@ export class ChatWindow implements OnInit, AfterViewChecked, OnDestroy {
                     };
                 }
 
-                if (msg.type === 'ai') {
+                if (role === 'ai' || role === 'assistant') {
                     // Update content if present (usually the last message has the final content)
                     if (msg.content) {
                         currentAiGroup.content = msg.content;

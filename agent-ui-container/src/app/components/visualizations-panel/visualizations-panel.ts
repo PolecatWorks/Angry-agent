@@ -48,18 +48,23 @@ export class VisualizationsPanel implements OnInit, OnDestroy, OnChanges {
     return viz.id;
   }
 
+  getMfeName(viz: Visualization): string {
+    return viz.mfe || viz.provider || '';
+  }
+
   getDisplayTitle(viz: Visualization): string {
-    const meta = resolveDataEngineCanvasMeta(viz.provider, viz.component);
-    return viz.name || meta?.displayName || viz.provider || 'AI Component';
+    const mfe = this.getMfeName(viz);
+    const meta = resolveDataEngineCanvasMeta(mfe, viz.component);
+    return viz.name || meta?.displayName || mfe || 'AI Component';
   }
 
   getDisplaySubtitle(viz: Visualization): string {
-    const meta = resolveDataEngineCanvasMeta(viz.provider, viz.component);
+    const meta = resolveDataEngineCanvasMeta(this.getMfeName(viz), viz.component);
     return viz.description || meta?.defaultDescription || 'Live Module';
   }
 
   getCanvasBadge(viz: Visualization): string | null {
-    const meta = resolveDataEngineCanvasMeta(viz.provider, viz.component);
+    const meta = resolveDataEngineCanvasMeta(this.getMfeName(viz), viz.component);
     return meta?.badge ?? null;
   }
 

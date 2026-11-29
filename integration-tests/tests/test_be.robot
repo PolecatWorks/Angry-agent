@@ -20,6 +20,6 @@ Backend Prefixed Health Check
 
 Backend Unauthenticated Threads Fails Closed
     [Documentation]    Test to verify protected business endpoints require valid bearer authentication and fail closed with 401.
-    ${response}=    GET    ${BASE_URL}/agent-be/api/threads    expected_status=401
+    ${response}=    GET    ${BASE_URL}/api/angry-agent/v1/threads    expected_status=401
     Log    Response was: ${response.content}
     Should Contain    ${response.text}    Bearer token required

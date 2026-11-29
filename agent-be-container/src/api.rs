@@ -219,8 +219,8 @@ async fn get_form_handler(
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct UpdateThreadRequest {
-    pub color: String,
-    pub title: String,
+    pub color: Option<String>,
+    pub title: Option<String>,
     pub learning_mode_enabled: Option<bool>,
 }
 
@@ -299,7 +299,7 @@ async fn update_thread_handler(
         let result = sqlx::query(
             r#"
             UPDATE threads
-            SET color = $1, title = $2, updated_at = NOW()
+            SET color = COALESCE($1, color), title = COALESCE($2, title), updated_at = NOW()
             WHERE thread_id = $3 AND user_id = $4
             "#,
         )
@@ -439,6 +439,7 @@ async fn get_visualizations_handler(
                     "id": v.id.to_string(),
                     "thread_id": v.thread_id,
                     "mfe": v.mfe,
+                    "provider": v.mfe,
                     "component": v.component,
                     "content": v.content,
                     "description": v.description,
@@ -521,8 +522,8 @@ async fn patch_visualization_handler(
             )));
         };
 
-        // Apply RFC 6902 patches if provided
-        if let Some(patches) = payload.patches {
+        // Apply RFC 6902 patches if non-empty; otherwise replace content directly
+        if let Some(patches) = payload.patches.filter(|p| !p.is_empty()) {
             let patch_arr =
                 serde_json::from_value::<json_patch::Patch>(serde_json::Value::Array(patches))?;
             json_patch::patch(&mut content_val, &patch_arr)?;
@@ -552,7 +553,7 @@ async fn patch_visualization_handler(
 
     // In-memory fallback if pool is not configured
     let mut content_val = payload.content.unwrap_or_else(|| json!({}));
-    if let Some(patches) = payload.patches {
+    if let Some(patches) = payload.patches.filter(|p| !p.is_empty()) {
         let patch_arr =
             serde_json::from_value::<json_patch::Patch>(serde_json::Value::Array(patches))?;
         json_patch::patch(&mut content_val, &patch_arr)?;
@@ -630,6 +631,7 @@ async fn get_thread_history_handler(
                     "id": v.id.to_string(),
                     "thread_id": v.thread_id,
                     "mfe": v.mfe,
+                    "provider": v.mfe,
                     "component": v.component,
                     "content": v.content,
                     "description": v.description,
@@ -640,24 +642,45 @@ async fn get_thread_history_handler(
             })
             .collect();
 
-        // Build messages list from in-memory session or empty
-        let messages_list = state
-            .store
-            .get(&thread_id)
-            .map(|s| {
-                s.messages
-                    .into_iter()
-                    .map(|m| {
-                        json!({
-                            "type": m.role,
-                            "content": m.content,
-                            "id": m.id,
-                            "created_at": m.created_at,
-                        })
+        // Fetch durable messages from PostgreSQL, falling back to in-memory session if empty
+        let db_messages = sqlx::query_as::<_, (uuid::Uuid, String, String, i64)>(
+            "SELECT id, role, content, created_at FROM messages WHERE thread_id = $1 ORDER BY created_at ASC",
+        )
+        .bind(&thread_id)
+        .fetch_all(pool)
+        .await?;
+
+        let messages_list: Vec<serde_json::Value> = if !db_messages.is_empty() {
+            db_messages
+                .into_iter()
+                .map(|(id, role, content, created_at)| {
+                    json!({
+                        "type": role,
+                        "content": content,
+                        "id": id.to_string(),
+                        "created_at": created_at,
                     })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+                })
+                .collect()
+        } else {
+            state
+                .store
+                .get(&thread_id)
+                .map(|s| {
+                    s.messages
+                        .into_iter()
+                        .map(|m| {
+                            json!({
+                                "type": m.role,
+                                "content": m.content,
+                                "id": m.id,
+                                "created_at": m.created_at,
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        };
 
         return Ok(Json(json!({
             "thread": {
@@ -757,7 +780,9 @@ async fn run_agent_handler(
     let broadcaster = EventBroadcaster::new(tx);
 
     let session = state.store.get_or_create(&thread_id, &user_id);
+    let prior_msg_count = session.messages.len();
     let app_store = state.store.clone();
+    let pool_clone = state.pool.clone();
     let thread_id_clone = thread_id.clone();
     let run_id_clone = run_id.clone();
     let b_clone = broadcaster.clone();
@@ -772,6 +797,11 @@ async fn run_agent_handler(
         // Run agent
         let updated_session =
             crate::agent::AgentEngine::execute_turn(session, user_message, b_clone.clone()).await;
+
+        if let Some(pool) = &pool_clone {
+            let new_msgs = &updated_session.messages[prior_msg_count..];
+            persist_new_messages(pool, &thread_id_clone, new_msgs).await;
+        }
 
         app_store.update_session(updated_session);
 
@@ -795,6 +825,41 @@ pub struct ChatRequest {
     pub message: Option<String>,
     pub thread_id: Option<String>,
     pub bypass_learning_mode: Option<bool>,
+    #[serde(default)]
+    pub canvas_context: Option<serde_json::Value>,
+}
+
+async fn persist_new_messages(
+    pool: &sqlx::PgPool,
+    thread_id: &str,
+    new_messages: &[crate::models::ChatMessage],
+) {
+    for msg in new_messages {
+        let msg_uuid = Uuid::parse_str(&msg.id).unwrap_or_else(|_| Uuid::new_v4());
+        let role_str = serde_json::to_value(msg.role)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_else(|| "user".to_string());
+        if let Err(e) = sqlx::query(
+            "INSERT INTO messages (id, thread_id, role, content, created_at)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(msg_uuid)
+        .bind(thread_id)
+        .bind(&role_str)
+        .bind(&msg.content)
+        .bind(msg.created_at)
+        .execute(pool)
+        .await
+        {
+            tracing::error!(
+                thread_id = %thread_id,
+                error = %e,
+                "Failed to persist chat message to PostgreSQL"
+            );
+        }
+    }
 }
 
 async fn chat_handler(
@@ -870,27 +935,24 @@ async fn chat_handler(
     }
 
     // Spawn background execution
-    let mut session = state.store.get_or_create(&thread_id, &user_id);
+    let session = state.store.get_or_create(&thread_id, &user_id);
+    let prior_msg_count = session.messages.len();
     let app_store = state.store.clone();
     let thread_id_clone = thread_id.clone();
     let pool_clone = state.pool.clone();
 
     tokio::spawn(async move {
-        // Record user message
-        let user_msg = crate::models::ChatMessage {
-            id: Uuid::new_v4().to_string(),
-            role: crate::models::MessageRole::Human,
-            content: message.clone(),
-            created_at: chrono::Utc::now().timestamp_millis(),
-        };
-        session.messages.push(user_msg);
-
-        // Dummy channel since chat is async 202
         let (tx, _rx) = mpsc::unbounded_channel::<AgUiEvent>();
         let broadcaster = EventBroadcaster::new(tx);
 
         let updated_session =
             crate::agent::AgentEngine::execute_turn(session, message, broadcaster).await;
+
+        if let Some(pool) = &pool_clone {
+            let new_msgs = &updated_session.messages[prior_msg_count..];
+            persist_new_messages(pool, &thread_id_clone, new_msgs).await;
+        }
+
         app_store.update_session(updated_session);
 
         // Release lock

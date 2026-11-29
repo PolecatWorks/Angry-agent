@@ -99,25 +99,6 @@ $(foreach app,$(APPS),$(app)-docker-run):%-docker-run:%-docker
 tests: $(foreach app,$(APPS),$(app)-test)
 
 # --- Database ---
-compose-db-up:
-	@if docker ps --format '{{.Names}}' | grep -Eq "^agent-postgres$$"; then \
-		echo "Container agent-postgres is already running. Attaching to logs..."; \
-		docker logs -f agent-postgres; \
-	else \
-		docker compose -f docker-compose/postgres.yaml up; \
-	fi
-
-compose-db-down:
-	@echo "Stopping and removing local Postgres database container..."
-	docker compose -f docker-compose/postgres.yaml down
-
-compose-db-clean:
-	@echo "Stopping Postgres container and removing database volumes..."
-	docker compose -f docker-compose/postgres.yaml down -v
-
-# Backward compatibility alias
-compose-db: compose-db-up
-
 db-local:
 	docker container stop agent-postgres || true
 	@echo "Starting Postgres on port 5432"
