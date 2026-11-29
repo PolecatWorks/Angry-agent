@@ -1,5 +1,11 @@
 # Product Requirements Document (PRD): agent-be-container (`agentrs-be`)
 
+- **Status**: `deprecated`
+- **Superseded By**: [`spec/prds/README.md`](../../spec/prds/README.md), [`spec/architecture/keycloak-service-auth-contract.md`](../../spec/architecture/keycloak-service-auth-contract.md), and [`spec/specs/README.md`](../../spec/specs/README.md)
+
+> [!WARNING]
+> This legacy container-level PRD mixes container architecture, CLI/error internals, and product vision. It is preserved for historical auditability only; active requirements live in root [`spec/prds/`](../../spec/prds/README.md), [`spec/architecture/`](../../spec/architecture/README.md), and [`spec/specs/`](../../spec/specs/README.md).
+
 ## 1. Executive Summary & Vision
 `agent-be-container` (crate `agentrs-be`) is the sole, high-performance, asynchronous Rust backend for Angry-agent (replacing the removed legacy Python `agentpy-be-container`). Powered by **Tokio**, **Axum**, and **rig-core**, it provides stateful AI orchestration, bidirectional real-time state synchronization using the **AG-UI protocol (over SSE)**, RFC 6902 JSON Patch state delta handling, and concepts from:
 - **`PolecatWorks/agent-as-data`**: Structuring agent state, tools, context, and capabilities as reactive, schema-validated data representations.
