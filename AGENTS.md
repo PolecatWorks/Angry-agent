@@ -6,13 +6,26 @@ Welcome to the AI Agent application repository. This repository contains a full-
 
 When working within this repository as an automated agent, please follow the guidelines outlined below to ensure consistency, reliability, and maintainability of the codebase.
 
-## 1. Specification Files (PRD) Maintenance
+## 1. Document Taxonomy & PRD Maintenance
 
-**CRITICAL:** The specification documents located in `agent-ui-container/spec/` and `agent-be-container/spec/` must be kept up to date at all times.
+> [!IMPORTANT]
+> **Core Workflow Rule**:
+> - **Product & Feature Changes**: **Update PRD** (`spec/prds/`) $\rightarrow$ **Derive Spec** (`spec/specs/`) $\rightarrow$ **Build Out** (Strict TDD Implementation).
+> - **Platform, Architecture, IAM, CI/CD, & Pure Refactors**: **Update Architecture / Contract** (`spec/architecture/`) $\rightarrow$ **Derive Spec** (`spec/specs/`) $\rightarrow$ **Build Out**. Do **not** force non-product engineering or ops changes into `spec/prds/`.
 
-- Whenever a new feature is added, an existing feature is modified, or the application's functionality is changed, you **must** update the corresponding Product Requirements Document (PRD) in the respective `spec` directory.
-- The PRDs act as the source of truth for the design, objectives, and functionality of each container.
-- If you refactor code or change how the frontend communicates with the backend, ensure these changes are accurately reflected in the specifications.
+### Document Taxonomy
+
+| Document Type | Location | Owns | Lifespan |
+| :--- | :--- | :--- | :--- |
+| **PRD** | `spec/prds/` | **Why & What (Product)**: Problem statement, personas, user journeys, behavioral invariants, UX edge/error states, measurable success metrics, explicit non-goals, and risks. **Zero** Rust structs, SQL DDL, TypeScript interfaces, Angular/Tailwind markup, CLI flags, CI/CD YAML, or unit-test checklists. | Living (`draft` → `active` → `deprecated`); updated only when product behavior changes |
+| **Architecture / Contract / ADR** | `spec/architecture/` | **Cross-cutting technical & ops decisions**: CI/CD pipelines, backend chassis, Keycloak IAM contracts, shared MFE/canvas protocols, and system topology. Cross-repo contracts must have **one canonical owner repo**; other repos link to it rather than copy-pasting. | Living / versioned |
+| **Build Spec** | `spec/specs/` | **How (Engineering & TDD)**: Schemas, structs, endpoints, module paths, payload contracts, and unit/integration test strategies. | Ephemeral (`draft` → `complete` → `deprecated`); frozen once `complete` |
+
+### PRD Standards (`spec/prds/`)
+- **Use the Canonical Template**: All new or refreshed PRDs MUST follow [`spec/prds/PRD_TEMPLATE.md`](./spec/prds/PRD_TEMPLATE.md) and include metadata (`Status`, `Owner`, `Last Updated`, `Related Specs`), Problem Statement, Personas & Access, Core Capabilities & User Journeys (with Mermaid diagrams), Product Invariants & UX Edge/Error States, Measurable Success Metrics, Explicit Non-Goals, Risks/Trade-offs/Open Questions, and Cross-Repo Boundaries.
+- **No Implementation Leakage**: Keep code-level schemas, types, CSS classes, and ops runbooks out of PRDs so PRDs remain durable and do not drift from `spec/specs/`.
+- **Root `spec/` Consolidation**: New PRDs and specs belong in root `spec/prds/` and `spec/specs/` (indexed in [`spec/prds/README.md`](./spec/prds/README.md) and [`spec/specs/README.md`](./spec/specs/README.md) with relative Markdown links, never `file:///`). Legacy container-level `agent-ui-container/spec/` and `agent-be-container/spec/` docs should be kept accurate only until consolidated into root `spec/`.
+- **Feature Branch & PR Workflow**: Do **not** push directly to `main`. Create a dedicated feature branch, commit changes, push to `origin`, and open a Pull Request via `gh pr create`.
 
 ## 2. Container Independence
 
