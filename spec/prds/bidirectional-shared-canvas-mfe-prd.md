@@ -16,7 +16,7 @@ sequenceDiagram
     participant Chat as LHS Chat Window (chat-window.ts)
     participant Panel as RHS Workspace & MfeRenderer (mfe-renderer.ts)
     participant MFE as Mounted Remote MFE Form (mfe1 / data-engine)
-    participant BE as Angry-Agent Backend (LangGraph AgentState)
+    participant BE as Angry-Agent Backend (Axum / rig-core)
 
     Note over Panel,MFE: 1. Mount & Self-Describing Schema Registration
     Panel->>MFE: loadRemoteModule(remoteName, exposedModule) -> mount(el, MfeMountProps)
@@ -32,8 +32,8 @@ sequenceDiagram
     Note over User,BE: 3. Conversational Manipulation of Live Form on LHS
     User->>Chat: "Convert this field to USD and fill in missing descriptions for the rest of the table"
     Chat->>BE: POST /api/chat (message + live canvas state + activeSelection + MFE.getSchema())
-    BE->>BE: LangGraph invokes patch_active_mfe(viz_id, patches, attributions)
-    BE-->>Panel: Returns updated visualization patches & AI attributions
+    BE->>BE: rig-core agent invokes patch_active_mfe(viz_id, patches, attributions)
+    BE-->>Panel: Streams AG-UI SSE STATE_DELTA with visualization patches & AI attributions
     Panel->>MFE: controller.applyPatch(patches, attributions)
     MFE-->>User: Applies RFC 6902 patches in-place (preserving cursor focus & scroll) + highlights AI edits
 ```
@@ -46,7 +46,7 @@ sequenceDiagram
 1. **In-Place Updates via `ngOnChanges` (Zero DOM Destruction)**:
    - Implement `OnChanges` on `MfeRenderer`.
    - When `mfe` and `component` remain unchanged and only `content` updates, `MfeRenderer` **MUST NOT** unmount and recreate the DOM container. Instead, it invokes `this.controller.applyPatch(changes['content'].currentValue)` so the user's active input focus, cursor selection, and scroll position are preserved.
-   - In `visualizations-panel.html`, `*ngFor="let viz of visualizations; trackBy: trackByVizId"` must track by `viz.id` to prevent Angular from destroying `MfeRenderer` instances across poll cycles.
+   - In `visualizations-panel.html`, `*ngFor="let viz of visualizations; trackBy: trackByVizId"` must track by `viz.id` to prevent Angular from destroying `MfeRenderer` instances across SSE state updates.
 2. **`MfeCanvasController` Support with Legacy Backward Compatibility**:
    - If `m.mount(container, props)` returns an object implementing `MfeCanvasController` (`{ applyPatch, getState, getSchema, unmount }`), store the controller reference.
    - If `m.mount()` returns a plain `() => void` unmount function (legacy MFEs), wrap it cleanly for backward compatibility.
@@ -56,7 +56,7 @@ sequenceDiagram
 ### 2. Separating Silent Human State Sync from Explicit Chat Triggers
 1. **Silent Human State Sync (`onStateChange` $\rightarrow$ `PATCH /api/threads/{thread_id}/visualizations/{viz_id}`)**:
    - When the user edits fields directly in the RHS form, `onStateChange` emits a debounced (`300ms`) state update to `PATCH /api/threads/{thread_id}/visualizations/{viz_id}` (and updates `SharedCanvasService` in memory).
-   - This updates `AgentState.visualizations` in PostgreSQL **without** injecting a synthetic `[System: ...]` message into the chat history and **without** triggering an unsolicited LLM turn.
+   - This updates thread visualization state in PostgreSQL **without** injecting a synthetic `[System: ...]` message into the chat history and **without** triggering an unsolicited LLM turn.
    - Additionally, whenever the user submits a chat message on the LHS (`POST /api/chat`), the frontend includes the latest in-memory `getState()`, `activeSelection`, and `getSchema()` from the active RHS MFE so zero keystrokes are ever lost to network race conditions.
 2. **Explicit MFE Action Trigger (`onAction`)**:
    - Reserved for explicit AI workflow buttons inside the MFE (e.g., *"✨ Auto-Infer Missing Fields"*, *"Propose Join Rule"*), which intentionally trigger an agent turn.
@@ -71,7 +71,7 @@ sequenceDiagram
 ---
 
 ### 4. RHS MFE App Switcher & Self-Describing Canvas Tools (`agent-be-container`)
-Instead of requiring a hardcoded Python tool in `src/agent/tools/generate.py` for every possible form schema, `agent-be-container` adds generic, schema-driven canvas tools in `src/agent/tools/mfe.py`:
-- **`inspect_active_mfe(id: Optional[str])`**: Returns the current live `content`, `active_selection`, and Draft-07 `json_schema` (`getSchema()`) of the mounted RHS MFE.
-- **`patch_active_mfe(id: str, patches: list[JsonPatchOp], attributions: list[AiFieldAttribution])`**: Applies fine-grained RFC 6902 JSON Patch operations (`add`, `replace`, `remove`) to specific paths within `AgentState.visualizations` via a `"patch"` action in `visualizations_reducer`, preventing whole-object overwrite race conditions.
-- **`switch_active_mfe(provider: str, component: str, title: str, initial_content: dict)`**: Dynamically mounts or switches the RHS workspace to any federated MFE module (e.g., `provider="data-engine"`, `component="./DataAssetFormWrapper"`).
+Instead of requiring a hardcoded backend tool for every possible form schema, `agent-be-container` (Rust / `rig-core`) exposes generic, schema-driven canvas tools:
+- **`inspect_active_mfe`**: Returns the current live `content`, `active_selection`, and Draft-07 `json_schema` (`getSchema()`) of the mounted RHS MFE.
+- **`patch_active_mfe`**: Applies fine-grained RFC 6902 JSON Patch operations (`add`, `replace`, `remove`) with AI attributions to specific paths within the session's visualization state and streams them via AG-UI SSE `STATE_DELTA`, preventing whole-object overwrite race conditions.
+- **`switch_active_mfe`**: Dynamically mounts or switches the RHS workspace to any federated MFE module (e.g., `provider="data-engine"`, `component="./DataAssetFormWrapper"`).

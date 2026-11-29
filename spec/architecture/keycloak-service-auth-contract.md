@@ -27,14 +27,13 @@ flowchart TD
 
     subgraph Identity ["Identity Provider (Keycloak / EPAM Keycloak Operator)"]
         KC_JWKS["JWKS Endpoint\n(/protocol/openid-connect/certs)"]
-        Client_Shell["KeycloakClient: mfe-shell\n(Public, PKCE)"]
+        Client_Shell["KeycloakClient: polecatworks-portal-ui\n(Public, PKCE)"]
         Client_API["KeycloakClient: angry-agent-api\n(Bearer-Only / Resource Server)"]
         Client_SA["KeycloakClient: angry-agent-sa\n(Confidential / Service Account)"]
     end
 
-    subgraph Backends ["Angry-Agent Backends"]
-        AgentBE["agent-be-container (FastAPI)"]
-        AgentRS["agentrs-be-container (Axum/Rust)"]
+    subgraph Backends ["Angry-Agent Backend"]
+        AgentBE["agent-be-container (Axum / Rust)"]
     end
 
     subgraph Downstream ["Ecosystem Services"]
@@ -47,9 +46,7 @@ flowchart TD
     Shell -->|3. setContext(accessToken, claims)| SharedCtx
     SharedCtx -.->|4. getAccessToken()| AgentUI
     AgentUI -->|5. HTTP Bearer Token| AgentBE
-    AgentUI -->|5. HTTP Bearer Token| AgentRS
     AgentBE -->|6. Verify Signature & Claims| KC_JWKS
-    AgentRS -->|6. Verify Signature & Claims| KC_JWKS
 
     AgentBE -->|7. M2M client_credentials| Client_SA
     Client_SA -->|8. SA Token (aud: downstream)| AgentBE
@@ -72,7 +69,7 @@ flowchart TD
   - `agent:admin`: Delete sessions, administer system prompts, view audit logs across all users.
 
 #### B. Token Claims Structure
-Tokens received by `agent-be` and `agentrs-be` must conform to the following schema:
+Tokens received by `agent-be-container` must conform to the following schema:
 ```json
 {
   "iss": "http://keycloak-keycloakx-http.auth.svc.cluster.local/auth/realms/sw-dev",
@@ -106,9 +103,9 @@ Tokens received by `agent-be` and `agentrs-be` must conform to the following sch
 
 ---
 
-### 3. Backend Verification (`agent-be-container` & `agentrs-be-container`)
+### 3. Backend Verification (`agent-be-container`)
 
-- **JWKS Caching**: Backends fetch JWKS from Keycloak OIDC certs endpoint and cache public keys with TTL and key-id (`kid`) rotation handling.
+- **JWKS Caching**: `agent-be-container` fetches JWKS from the Keycloak OIDC certs endpoint and caches public keys with TTL and key-id (`kid`) rotation handling.
 - **Audience & Issuer Check**: Must verify `iss` matches realm issuer and `aud` contains `angry-agent-api`.
 - **Service Account Identity**: When `sub` belongs to a service account (e.g. `service-account-angry-agent-sa`), verify `client_id` / `azp` matches authorized ecosystem callers.
 

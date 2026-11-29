@@ -19,21 +19,21 @@ flowchart LR
         DE_FE["de-fe-container (:3003)\n• ./DataAssetFormWrapper\n• ./JoinHypothesisReviewWrapper\n• ./AlgorithmSandboxWrapper\n• ./ProvenanceLineageWrapper"]
     end
 
-    subgraph BE["Angry-Agent Backend (agent-be-container)"]
-        LG["LangGraph Orchestrator\n+ visualizations_reducer"]
-        MCPClient["MultiServerMCPClient\n(src/mcp_client/__init__.py)"]
+    subgraph BE["Angry-Agent Backend (agent-be-container — Rust)"]
+        Orchestrator["Axum + rig-core Orchestrator\n+ AG-UI SSE State Deltas"]
+        MCPClient["Rust MCP Client\n(JSON-RPC 2.0 + M2M Bearer)"]
     end
 
     subgraph MCPServers["Ecosystem MCP Services"]
         GR_MCP["GraphRAG-RS (/api/graphrag/v1/mcp)\nOntology, Business Rules & Join Paths"]
         DE_MCP["Data-Engine (/api/data-engine/v1/mcp)\nProfiling, Join Probes, DataFusion,\nPython Sandbox & Provenance"]
-        AAD_MCP["Agent-As-Data (/api/aad-mcp/v1/mcp)\nGoverned Agent & Skill Registry"]
+        AAD_MCP["Agent-As-Data (/api/aad/v1/mcp)\nGoverned Agent & Skill Registry"]
     end
 
-    Chat <--> LG
+    Chat <--> Orchestrator
     Canvas <-->|"MfeCanvasController"| MFE1
     Canvas <-->|"MfeCanvasController"| DE_FE
-    LG --> MCPClient
+    Orchestrator --> MCPClient
     MCPClient <-->|"JSON-RPC 2.0"| GR_MCP
     MCPClient <-->|"JSON-RPC 2.0"| DE_MCP
     MCPClient <-->|"JSON-RPC 2.0"| AAD_MCP

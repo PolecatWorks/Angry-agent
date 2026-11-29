@@ -30,13 +30,13 @@
 │   (agent-ui-container)           │   (agent-be-container)  │
 │                                  │                         │
 │   ┌──────────────────┐          │   ┌─────────────────┐   │
-│   │  Angular MFE     │          │   │  Aiohttp Server │   │
-│   │  (Port 4200)     │─────────────→│  (Port 8000)    │   │
+│   │  Angular MFE     │          │   │  Axum / Rust    │   │
+│   │  (Port 4200)     │─────────────→│  Backend API    │   │
 │   │                  │          │   │                 │   │
-│   │  • Routing       │          │   │ • API Endpoints │   │
-│   │  • Components    │          │   │ • LangGraph     │   │
+│   │  • Routing       │          │   │ • REST & SSE    │   │
+│   │  • Components    │          │   │ • rig-core      │   │
 │   │  • Material UI   │          │   │ • Agent Logic   │   │
-│   └──────────────────┘          │   │ • State Mgmt    │   │
+│   └──────────────────┘          │   │ • sqlx State    │   │
 │                                  │   └────────┬────────┘   │
 └──────────────────────────────────┼────────────┼────────────┘
                                    │   ┌────────▼────────┐
@@ -46,14 +46,14 @@
                                    │
                                    │   ┌─────────────────┐
                                    │   │ LLM Provider    │
-                                   └──→│ (Google GenAI)  │
+                                   └──→│ (Configured)    │
                                        └─────────────────┘
 ```
 
 **Key Characteristics:**
 - **Containerized:** Each component runs in its own Docker container
-- **Stateless Frontend:** Angular MFE communicates via HTTP REST/GraphQL API
-- **Stateful Backend:** Maintains session state via LangGraph checkpoints in PostgreSQL
+- **Stateless Frontend:** Angular MFE communicates via HTTP REST and AG-UI SSE streaming
+- **Stateful Backend:** Rust (`Axum` / `Tokio` / `rig-core` / `sqlx`) maintains session state and checkpoints in PostgreSQL
 - **Independent Containers:** Frontend and backend can scale separately
 - **Future-Ready:** Designed for Kubernetes deployment (no Docker Compose)
 
@@ -78,7 +78,7 @@
 │  │  Feature Modules             ││
 │  │  • Dashboard                 ││
 │  │  • Agent Interactions        ││
-│  │  • Settings                  ││
+│  │  • Shared Canvas             ││
 │  └─────────────────────────────┘│
 │               │                 │
 │  ┌────────────▼────────────────┐│
@@ -89,8 +89,8 @@
 │               │                 │
 │  ┌────────────▼────────────────┐│
 │  │  HTTP Client (API Layer)     ││
-│  │  • REST/GraphQL Calls        ││
-│  │  • Header Auth (X-User-ID)   ││
+│  │  • REST & AG-UI SSE Calls    ││
+│  │  • OIDC Bearer Auth (JWKS)   ││
 │  └──────────────────────────────┘
 └─────────────────────────────────┘
          ↓
@@ -110,12 +110,12 @@
 
 ---
 
-### Component 2: Backend (Aiohttp + LangGraph)
+### Component 2: Backend (Rust: Axum + Tokio + `rig-core`)
 
 ```
 ┌──────────────────────────────────┐
-│   Aiohttp Application            │
-│   (Python Async Web Server)      │
+│   Axum Application               │
+│   (Rust Async Web Server)        │
 ├──────────────────────────────────┤
 │                                  │
 │  ┌──────────────────────────────┐│
