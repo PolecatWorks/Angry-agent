@@ -9,4 +9,5 @@ pub mod error;
 pub mod hams;
 pub mod migrations;
 pub mod models;
+pub mod reload;
 pub mod session_store;

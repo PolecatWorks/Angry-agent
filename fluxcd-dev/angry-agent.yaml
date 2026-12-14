@@ -61,6 +61,7 @@ spec:
         prefix: "/api/angry-agent/v1"
       persistence:
         db:
+          role: db0_angry_agent
           connection:
             url: postgresql://cnpg-db0-cluster-rw.dbs:5432/angry_agent
       main_aiclient:

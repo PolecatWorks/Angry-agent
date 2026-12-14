@@ -5,13 +5,16 @@ use agentrs_be::config::ServiceConfig;
 use agentrs_be::error::{BootError, ConfigError};
 use agentrs_be::hams::init_hams;
 use agentrs_be::migrations::{rollback_migrations, run_migrations, MIGRATOR};
+use agentrs_be::reload;
 use agentrs_be::session_store::SessionStore;
 use clap::Parser;
+use hams::watcher::SecretWatcher;
 use sqlx::postgres::PgPoolOptions;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing::{error, info, warn};
@@ -56,37 +59,31 @@ fn load_service_config(
 async fn create_pg_pool_from_config(
     config: &ServiceConfig,
 ) -> Result<Option<sqlx::PgPool>, BootError> {
-    let dsn = config
-        .persistence
-        .as_ref()
-        .and_then(|p| p.db.as_ref())
-        .and_then(|db| db.connection.as_ref())
-        .and_then(|conn| conn.dsn());
-
-    let Some(dsn_str) = dsn else {
-        warn!("No database connection URL or DSN configured. Running without database pool.");
+    let Some(db_cfg) = config.persistence.as_ref().and_then(|p| p.db.as_ref()) else {
+        warn!("No database configuration present. Running without database pool.");
         return Ok(None);
     };
 
+    let Some(conn_cfg) = db_cfg.connection.as_ref() else {
+        warn!("No database connection URL configured. Running without database pool.");
+        return Ok(None);
+    };
+
+    if conn_cfg.url.as_deref().is_none_or(|u| u.trim().is_empty()) {
+        warn!("No database connection URL configured. Running without database pool.");
+        return Ok(None);
+    }
+
+    let connect_options = conn_cfg.connect_options(db_cfg.role.as_deref())?;
+
     info!("Connecting to PostgreSQL database...");
-    let pool_size = config
-        .persistence
-        .as_ref()
-        .and_then(|p| p.db.as_ref())
-        .and_then(|db| db.pool_size)
-        .unwrap_or(10);
-
-    let acquire_timeout = config
-        .persistence
-        .as_ref()
-        .and_then(|p| p.db.as_ref())
-        .and_then(|db| db.acquire_timeout)
-        .unwrap_or(5);
-
     let pool = PgPoolOptions::new()
-        .max_connections(pool_size)
-        .acquire_timeout(Duration::from_secs(acquire_timeout))
-        .connect(&dsn_str)
+        .max_connections(db_cfg.pool_size)
+        .min_connections(db_cfg.min_connections)
+        .acquire_timeout(Duration::from_secs(db_cfg.acquire_timeout))
+        .idle_timeout(Duration::from_secs(db_cfg.idle_timeout_seconds))
+        .max_lifetime(Duration::from_secs(db_cfg.max_lifetime_seconds))
+        .connect_with(connect_options)
         .await
         .map_err(BootError::DatabaseConnect)?;
 
@@ -135,29 +132,39 @@ fn run_start_cmd(config_path: &Path, secrets_path: Option<&Path>) -> Result<(), 
     // 1. Load & validate configuration
     let cfg = load_service_config(config_path, secrets_path)?;
 
-    // Resolve port from validated webservice config
+    // Resolve ports from validated config
     let port: u16 = cfg.webservice.port()?;
+    let hams_port: u16 = cfg.hams.port;
 
-    // Resolve HAMS port from hams config
-    let hams_port: u16 = cfg.hams.as_ref().and_then(|h| h.port).unwrap_or(8079);
+    // 2. Fail-fast initialize SecretWatcher before opening DB or binding HTTP when --secrets is set
+    let (secret_watcher, secret_rx) = match secrets_path {
+        Some(sec_dir) => {
+            let watcher_cfg = cfg
+                .secrets_watcher
+                .to_watcher_config(sec_dir.to_path_buf());
+            let watcher = SecretWatcher::new(watcher_cfg)?;
+            let rx = watcher.subscribe();
+            (Some(watcher), Some((sec_dir.to_path_buf(), rx)))
+        }
+        None => (None, None),
+    };
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(BootError::Runtime)?;
 
-    let (listener, app, addr) = rt.block_on(async {
-        // 2. Connect PgPool (fatal if DB URL configured and connect fails)
+    let (listener, app, addr, pool) = rt.block_on(async {
+        // 3. Connect PgPool (fatal if DB URL configured and connect fails)
         let pool = create_pg_pool_from_config(&cfg).await?;
 
-        // 3. Run migrations (fatal on error)
+        // 4. Run migrations (fatal on error)
         if let Some(ref p) = pool {
             let automigrate = cfg
                 .persistence
                 .as_ref()
                 .and_then(|persist| persist.db.as_ref())
-                .and_then(|db| db.automigrate)
-                .unwrap_or(false);
+                .is_some_and(|db| db.automigrate);
 
             if automigrate {
                 info!("Automigrate is enabled. Running migrations...");
@@ -165,13 +172,13 @@ fn run_start_cmd(config_path: &Path, secrets_path: Option<&Path>) -> Result<(), 
             }
         }
 
-        // 4. Init stores, catalog, and router
+        // 5. Init stores, catalog, and router
         let store = SessionStore::new();
         let catalog = agentrs_be::catalog::FormCatalog::new();
         let state = AppState {
             store,
             catalog,
-            pool,
+            pool: pool.clone(),
         };
 
         let cors = CorsLayer::new()
@@ -198,28 +205,57 @@ fn run_start_cmd(config_path: &Path, secrets_path: Option<&Path>) -> Result<(), 
                 .layer(axum::Extension(verifier));
         }
 
-        // 5. Bind TcpListener before starting HaMS or marking ready
+        // 6. Bind TcpListener before starting HaMS or marking ready
         let addr = SocketAddr::from(([0, 0, 0, 0], port));
         let listener = tokio::net::TcpListener::bind(addr)
             .await
             .map_err(|source| BootError::Bind { addr, source })?;
 
-        Ok::<_, BootError>((listener, app, addr))
+        Ok::<_, BootError>((listener, app, addr, pool))
     })?;
 
-    // 6. Start HaMS & flip ready probe outside Tokio runtime (hams uses internal block_on)
+    // 7. Start HaMS & flip ready probe outside Tokio runtime (hams uses internal block_on)
     // only after all boot checks, migrations, and TCP bind succeed.
-    let mut hams = init_hams(hams_port)?;
+    let ct = CancellationToken::new();
+    let mut hams = init_hams(hams_port, secret_watcher, ct.clone())?;
     hams.start()?;
     hams.mark_ready();
     info!(
         "HaMS health service running on port {hams_port} (/hams/alive, /hams/ready, /hams/startup)"
     );
 
-    // 7. Serve HTTP traffic
+    // 8. Spawn secret reload task on application runtime if --secrets was configured
+    let reload_handle = match (secret_rx, hams.secret_watcher_handle()) {
+        (Some((sec_dir, rx)), Some(watcher_handle)) => {
+            let cfg_path = config_path.to_path_buf();
+            let watcher_settings = cfg.secrets_watcher.clone();
+            let reload_ct = ct.clone();
+            Some(rt.spawn(reload::run_reload_loop(
+                cfg_path,
+                sec_dir,
+                watcher_settings,
+                pool,
+                None,
+                rx,
+                watcher_handle,
+                reload_ct,
+            )))
+        }
+        _ => None,
+    };
+
+    // 9. Serve HTTP traffic with graceful shutdown tied to HaMS CancellationToken
     info!("🚀 agentrs-be-container starting on http://{}", addr);
-    let serve_result =
-        rt.block_on(async { axum::serve(listener, app).await.map_err(BootError::Serve) });
+    let serve_result = rt.block_on(async {
+        let res = axum::serve(listener, app)
+            .with_graceful_shutdown(ct.cancelled_owned())
+            .await
+            .map_err(BootError::Serve);
+        if let Some(handle) = reload_handle {
+            let _ = handle.await;
+        }
+        res
+    });
 
     hams.mark_not_ready();
     if let Err(e) = hams.stop() {

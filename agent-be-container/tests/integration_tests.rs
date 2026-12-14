@@ -212,7 +212,12 @@ async fn test_sample_expense_claim_form_switch_and_submission() {
 
 #[test]
 fn test_hams_health_and_probes() {
-    let mut hams = agentrs_be::hams::init_hams(8077).expect("Failed to initialize HaMS");
+    let mut hams = agentrs_be::hams::init_hams(
+        8077,
+        None,
+        tokio_util::sync::CancellationToken::new(),
+    )
+    .expect("Failed to initialize HaMS");
     assert!(
         !hams.is_ready(),
         "HaMS ready probe must start false until boot completes"
@@ -552,6 +557,7 @@ async fn test_prefixed_routing_and_auth_middleware() {
         expected_audience: "angry-agent-api".to_string(),
         client_id: "angry-agent-api".to_string(),
         jwks_cache_ttl_seconds: 300,
+        m2m_client_secret: None,
     };
     let verifier = Arc::new(JwksVerifier::with_static_jwks(auth_config, jwks));
 

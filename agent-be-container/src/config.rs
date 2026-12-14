@@ -1,7 +1,10 @@
 use crate::error::ConfigError;
+use crate::reload::SecretsWatcherSettings;
 use serde::{Deserialize, Serialize};
+use sqlx::postgres::PgConnectOptions;
 use std::fs;
 use std::path::Path;
+use std::str::FromStr;
 use url::Url;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -11,8 +14,8 @@ pub struct ServiceConfig {
     pub auth: Option<AuthConfig>,
     #[serde(default)]
     pub persistence: Option<PersistenceConfig>,
-    #[serde(default)]
-    pub hams: Option<HamsConfig>,
+    pub hams: HamsConfig,
+    pub secrets_watcher: SecretsWatcherSettings,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -59,6 +62,8 @@ pub struct AuthConfig {
     pub expected_audience: String,
     pub client_id: String,
     pub jwks_cache_ttl_seconds: u64,
+    #[serde(default)]
+    pub m2m_client_secret: Option<String>,
 }
 
 impl AuthConfig {
@@ -90,6 +95,13 @@ impl AuthConfig {
                 "jwks_cache_ttl_seconds must be greater than 0".to_string(),
             ));
         }
+        if let Some(ref secret) = self.m2m_client_secret {
+            if secret.trim().is_empty() {
+                return Err(ConfigError::InvalidAuthConfig(
+                    "m2m_client_secret cannot be empty".to_string(),
+                ));
+            }
+        }
         Ok(())
     }
 }
@@ -108,25 +120,58 @@ impl PersistenceConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct DbConfig {
-    pub pool_size: Option<u32>,
-    pub automigrate: Option<bool>,
-    pub acquire_timeout: Option<u64>,
+    pub pool_size: u32,
+    pub min_connections: u32,
+    pub automigrate: bool,
+    pub acquire_timeout: u64,
+    pub idle_timeout_seconds: u64,
+    pub max_lifetime_seconds: u64,
+    #[serde(default)]
+    pub role: Option<String>,
     pub connection: Option<DbConnectionConfig>,
 }
 
 impl DbConfig {
     pub fn validate(&self) -> Result<(), ConfigError> {
-        if let Some(0) = self.pool_size {
+        if self.pool_size == 0 {
             return Err(ConfigError::InvalidDbConfig(
                 "pool_size must be greater than 0".to_string(),
             ));
         }
-        if let Some(0) = self.acquire_timeout {
+        if self.min_connections > self.pool_size {
+            return Err(ConfigError::InvalidDbConfig(
+                "min_connections cannot exceed pool_size".to_string(),
+            ));
+        }
+        if self.acquire_timeout == 0 {
             return Err(ConfigError::InvalidDbConfig(
                 "acquire_timeout must be greater than 0".to_string(),
             ));
+        }
+        if self.idle_timeout_seconds == 0 {
+            return Err(ConfigError::InvalidDbConfig(
+                "idle_timeout_seconds must be greater than 0".to_string(),
+            ));
+        }
+        if self.max_lifetime_seconds == 0 {
+            return Err(ConfigError::InvalidDbConfig(
+                "max_lifetime_seconds must be greater than 0".to_string(),
+            ));
+        }
+        if let Some(ref role) = self.role {
+            let trimmed = role.trim();
+            if trimmed.is_empty()
+                || !trimmed
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
+                return Err(ConfigError::InvalidDbConfig(
+                    "database.role must be a non-empty PostgreSQL identifier (ASCII alphanumeric and '_')"
+                        .to_string(),
+                ));
+            }
         }
         if let Some(ref conn) = self.connection {
             if let Some(ref url) = conn.url {
@@ -135,6 +180,8 @@ impl DbConfig {
                         "connection.url cannot be empty".to_string(),
                     ));
                 }
+                // Validate that connection options can be parsed cleanly at boot.
+                conn.connect_options(self.role.as_deref())?;
             }
         }
         Ok(())
@@ -149,34 +196,74 @@ pub struct DbConnectionConfig {
 }
 
 impl DbConnectionConfig {
-    pub fn dsn(&self) -> Option<String> {
-        let base_url = self.url.as_deref()?;
-        let clean_base = base_url
-            .strip_prefix("postgresql://")
-            .or_else(|| base_url.strip_prefix("postgres://"))
-            .unwrap_or(base_url);
+    /// Builds `PgConnectOptions` by parsing `url` with `url::Url` so usernames and
+    /// passwords containing special characters (`@`, `:`, `#`, `%`, `/`) are safely
+    /// percent-encoded rather than interpolated into a raw string, and optionally
+    /// sets the PostgreSQL startup `role` parameter (`SET ROLE <role>`).
+    pub fn connect_options(&self, role: Option<&str>) -> Result<PgConnectOptions, ConfigError> {
+        let raw_url = self
+            .url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                ConfigError::InvalidDbConfig("connection.url is required".to_string())
+            })?;
 
-        match (&self.username, &self.password) {
-            (Some(user), Some(pass)) => {
-                Some(format!("postgresql://{}:{}@{}", user, pass, clean_base))
-            }
-            (Some(user), None) => Some(format!("postgresql://{}@{}", user, clean_base)),
-            (None, None) => Some(format!("postgresql://{}", clean_base)),
-            (None, Some(pass)) => Some(format!("postgresql://:{}@{}", pass, clean_base)),
+        let mut parsed = Url::parse(raw_url).map_err(|e| {
+            ConfigError::InvalidDbConfig(format!("invalid connection.url '{raw_url}': {e}"))
+        })?;
+
+        if !matches!(parsed.scheme(), "postgres" | "postgresql") {
+            return Err(ConfigError::InvalidDbConfig(format!(
+                "connection.url must use postgres:// or postgresql:// scheme: {raw_url}"
+            )));
         }
+
+        if let Some(user) = self.username.as_deref().map(str::trim) {
+            if user.is_empty() {
+                return Err(ConfigError::InvalidDbConfig(
+                    "connection.username cannot be empty".to_string(),
+                ));
+            }
+            parsed.set_username(user).map_err(|_| {
+                ConfigError::InvalidDbConfig("failed to set username on database URL".to_string())
+            })?;
+        }
+
+        if let Some(pass) = self.password.as_deref().map(str::trim) {
+            if pass.is_empty() {
+                return Err(ConfigError::InvalidDbConfig(
+                    "connection.password cannot be empty".to_string(),
+                ));
+            }
+            parsed.set_password(Some(pass)).map_err(|_| {
+                ConfigError::InvalidDbConfig("failed to set password on database URL".to_string())
+            })?;
+        }
+
+        let mut opts = PgConnectOptions::from_str(parsed.as_str()).map_err(|e| {
+            ConfigError::InvalidDbConfig(format!("invalid PostgreSQL connect options: {e}"))
+        })?;
+
+        if let Some(r) = role.map(str::trim).filter(|s| !s.is_empty()) {
+            opts = opts.options([("role", r)]);
+        }
+
+        Ok(opts)
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct HamsConfig {
     pub url: Option<String>,
-    pub port: Option<u16>,
+    pub port: u16,
     pub prefix: Option<String>,
 }
 
 impl HamsConfig {
     pub fn validate(&self) -> Result<(), ConfigError> {
-        if let Some(0) = self.port {
+        if self.port == 0 {
             return Err(ConfigError::InvalidHamsConfig(
                 "hams.port must be greater than 0".to_string(),
             ));
@@ -222,9 +309,8 @@ impl ServiceConfig {
         if let Some(ref persistence) = self.persistence {
             persistence.validate()?;
         }
-        if let Some(ref hams) = self.hams {
-            hams.validate()?;
-        }
+        self.hams.validate()?;
+        self.secrets_watcher.validate()?;
         Ok(())
     }
 
@@ -236,10 +322,16 @@ impl ServiceConfig {
                 path: user_file,
                 source,
             })?;
+            let trimmed = u.trim().to_string();
+            if trimmed.is_empty() {
+                return Err(ConfigError::InvalidDbConfig(
+                    "secret persistence/db/connection/username cannot be empty".to_string(),
+                ));
+            }
             if let Some(ref mut p) = self.persistence {
                 if let Some(ref mut db) = p.db {
                     if let Some(ref mut conn) = db.connection {
-                        conn.username = Some(u.trim().to_string());
+                        conn.username = Some(trimmed);
                     }
                 }
             }
@@ -252,12 +344,37 @@ impl ServiceConfig {
                     path: pass_file,
                     source,
                 })?;
+            let trimmed = p_str.trim().to_string();
+            if trimmed.is_empty() {
+                return Err(ConfigError::InvalidDbConfig(
+                    "secret persistence/db/connection/password cannot be empty".to_string(),
+                ));
+            }
             if let Some(ref mut p) = self.persistence {
                 if let Some(ref mut db) = p.db {
                     if let Some(ref mut conn) = db.connection {
-                        conn.password = Some(p_str.trim().to_string());
+                        conn.password = Some(trimmed);
                     }
                 }
+            }
+        }
+
+        let m2m_secret_file = secrets_dir.join("auth/m2m/client_secret");
+        if m2m_secret_file.exists() {
+            let s = fs::read_to_string(&m2m_secret_file).map_err(|source| {
+                ConfigError::ReadSecret {
+                    path: m2m_secret_file,
+                    source,
+                }
+            })?;
+            let trimmed = s.trim().to_string();
+            if trimmed.is_empty() {
+                return Err(ConfigError::InvalidAuthConfig(
+                    "secret auth/m2m/client_secret cannot be empty".to_string(),
+                ));
+            }
+            if let Some(ref mut auth) = self.auth {
+                auth.m2m_client_secret = Some(trimmed);
             }
         }
 
@@ -275,6 +392,36 @@ mod tests {
         std::env::temp_dir().join(format!("agentrs_be_test_{}_{}.yaml", name, Uuid::new_v4()))
     }
 
+    fn base_secrets_watcher() -> SecretsWatcherSettings {
+        SecretsWatcherSettings {
+            name: "secrets".to_string(),
+            debounce_ms: 250,
+            poll_interval_seconds: 30,
+            max_walk_depth: 16,
+            transient_retry_delay_ms: 50,
+            probe_timeout_seconds: 5,
+            retry_initial_backoff_seconds: 2,
+            retry_max_backoff_seconds: 60,
+        }
+    }
+
+    fn base_db_config() -> DbConfig {
+        DbConfig {
+            pool_size: 10,
+            min_connections: 1,
+            automigrate: true,
+            acquire_timeout: 5,
+            idle_timeout_seconds: 300,
+            max_lifetime_seconds: 1800,
+            role: None,
+            connection: Some(DbConnectionConfig {
+                url: Some("postgresql://localhost:5432/agentdb".to_string()),
+                username: None,
+                password: None,
+            }),
+        }
+    }
+
     fn base_service_config() -> ServiceConfig {
         ServiceConfig {
             webservice: WebServerConfig {
@@ -283,7 +430,12 @@ mod tests {
             },
             auth: None,
             persistence: None,
-            hams: None,
+            hams: HamsConfig {
+                url: Some("http://0.0.0.0:8079".to_string()),
+                port: 8079,
+                prefix: Some("hams".to_string()),
+            },
+            secrets_watcher: base_secrets_watcher(),
         }
     }
 
@@ -369,6 +521,29 @@ mod tests {
     }
 
     #[test]
+    fn connect_options_safely_encodes_special_chars_and_applies_role() {
+        let conn = DbConnectionConfig {
+            url: Some("postgresql://db.internal:5432/angry_agent".to_string()),
+            username: Some("db0_angry_agent_a\n".to_string()),
+            password: Some("p@ss:w/rd#1%2?\n".to_string()),
+        };
+
+        let opts = conn
+            .connect_options(Some("db0_angry_agent"))
+            .expect("special characters in password must parse cleanly");
+
+        assert_eq!(opts.get_host(), "db.internal");
+        assert_eq!(opts.get_port(), 5432);
+        assert_eq!(opts.get_database(), Some("angry_agent"));
+        assert_eq!(opts.get_username(), "db0_angry_agent_a");
+        let debug_repr = format!("{opts:?}");
+        assert!(
+            debug_repr.contains("db0_angry_agent"),
+            "expected startup role option in connect options: {debug_repr}"
+        );
+    }
+
+    #[test]
     fn validate_accepts_valid_jwks_auth_config() {
         let cfg = ServiceConfig {
             auth: Some(AuthConfig {
@@ -380,6 +555,7 @@ mod tests {
                 expected_audience: "angry-agent-api".to_string(),
                 client_id: "angry-agent-api".to_string(),
                 jwks_cache_ttl_seconds: 300,
+                m2m_client_secret: None,
             }),
             ..base_service_config()
         };
@@ -397,6 +573,7 @@ mod tests {
             expected_audience: "angry-agent-api".to_string(),
             client_id: "angry-agent-api".to_string(),
             jwks_cache_ttl_seconds: 300,
+            m2m_client_secret: None,
         };
 
         let cfg_bad_scheme = ServiceConfig {
@@ -437,12 +614,12 @@ mod tests {
     }
 
     #[test]
-    fn validate_rejects_invalid_db_and_hams_config() {
+    fn validate_rejects_invalid_db_hams_and_watcher_config() {
         let cfg_zero_pool = ServiceConfig {
             persistence: Some(PersistenceConfig {
                 db: Some(DbConfig {
-                    pool_size: Some(0),
-                    ..Default::default()
+                    pool_size: 0,
+                    ..base_db_config()
                 }),
             }),
             ..base_service_config()
@@ -452,17 +629,46 @@ mod tests {
             Err(ConfigError::InvalidDbConfig(_))
         ));
 
+        let cfg_min_exceeds_max = ServiceConfig {
+            persistence: Some(PersistenceConfig {
+                db: Some(DbConfig {
+                    pool_size: 2,
+                    min_connections: 5,
+                    ..base_db_config()
+                }),
+            }),
+            ..base_service_config()
+        };
+        assert!(matches!(
+            cfg_min_exceeds_max.validate(),
+            Err(ConfigError::InvalidDbConfig(_))
+        ));
+
         let cfg_zero_timeout = ServiceConfig {
             persistence: Some(PersistenceConfig {
                 db: Some(DbConfig {
-                    acquire_timeout: Some(0),
-                    ..Default::default()
+                    acquire_timeout: 0,
+                    ..base_db_config()
                 }),
             }),
             ..base_service_config()
         };
         assert!(matches!(
             cfg_zero_timeout.validate(),
+            Err(ConfigError::InvalidDbConfig(_))
+        ));
+
+        let cfg_bad_role = ServiceConfig {
+            persistence: Some(PersistenceConfig {
+                db: Some(DbConfig {
+                    role: Some("db0; DROP TABLE".to_string()),
+                    ..base_db_config()
+                }),
+            }),
+            ..base_service_config()
+        };
+        assert!(matches!(
+            cfg_bad_role.validate(),
             Err(ConfigError::InvalidDbConfig(_))
         ));
 
@@ -473,7 +679,7 @@ mod tests {
                         url: Some("  ".to_string()),
                         ..Default::default()
                     }),
-                    ..Default::default()
+                    ..base_db_config()
                 }),
             }),
             ..base_service_config()
@@ -484,15 +690,23 @@ mod tests {
         ));
 
         let cfg_zero_hams_port = ServiceConfig {
-            hams: Some(HamsConfig {
-                port: Some(0),
-                ..Default::default()
-            }),
+            hams: HamsConfig {
+                url: Some("http://0.0.0.0:8079".to_string()),
+                port: 0,
+                prefix: Some("hams".to_string()),
+            },
             ..base_service_config()
         };
         assert!(matches!(
             cfg_zero_hams_port.validate(),
             Err(ConfigError::InvalidHamsConfig(_))
+        ));
+
+        let mut cfg_bad_watcher = base_service_config();
+        cfg_bad_watcher.secrets_watcher.max_walk_depth = 0;
+        assert!(matches!(
+            cfg_bad_watcher.validate(),
+            Err(ConfigError::InvalidSecretsWatcherConfig(_))
         ));
     }
 
@@ -518,6 +732,17 @@ mod tests {
 webservice:
   url: http://0.0.0.0:8080/agent-be
   prefix: "/api/angry-agent/v1"
+hams:
+  port: 8079
+secrets_watcher:
+  name: "secrets"
+  debounce_ms: 250
+  poll_interval_seconds: 30
+  max_walk_depth: 16
+  transient_retry_delay_ms: 50
+  probe_timeout_seconds: 5
+  retry_initial_backoff_seconds: 2
+  retry_max_backoff_seconds: 60
 "#,
         )
         .unwrap();
@@ -536,28 +761,86 @@ webservice:
     }
 
     #[test]
-    fn from_yaml_and_secrets_loads_valid_yaml_and_validates() {
-        let valid_yaml = temp_config_path("valid");
+    fn from_yaml_and_secrets_loads_valid_yaml_and_trimmed_secrets() {
+        let tmp = tempfile::tempdir().unwrap();
+        let valid_yaml = tmp.path().join("config.yaml");
+        let secrets_dir = tmp.path().join("secrets");
+        fs::create_dir_all(secrets_dir.join("persistence/db/connection")).unwrap();
+        fs::create_dir_all(secrets_dir.join("auth/m2m")).unwrap();
+        fs::write(
+            secrets_dir.join("persistence/db/connection/username"),
+            "db0_angry_agent_a\n",
+        )
+        .unwrap();
+        fs::write(
+            secrets_dir.join("persistence/db/connection/password"),
+            "p@ss:word#1\n",
+        )
+        .unwrap();
+        fs::write(secrets_dir.join("auth/m2m/client_secret"), "m2m-s3cr3t\n").unwrap();
+
         fs::write(
             &valid_yaml,
             r#"
 webservice:
   url: http://0.0.0.0:8080/agent-be
   prefix: "/api/angry-agent/v1"
+auth:
+  issuer_url: "http://keycloak.k8s/auth/realms/dev"
+  jwks_url: "http://keycloak.k8s/auth/realms/dev/protocol/openid-connect/certs"
+  expected_audience: "angry-agent-api"
+  client_id: "angry-agent-api"
+  jwks_cache_ttl_seconds: 300
 persistence:
   db:
     pool_size: 10
+    min_connections: 1
+    automigrate: true
     acquire_timeout: 5
+    idle_timeout_seconds: 300
+    max_lifetime_seconds: 1800
+    role: db0_angry_agent
     connection:
       url: postgresql://localhost:5432/agentdb
+hams:
+  url: http://0.0.0.0:8079
+  port: 8079
+  prefix: hams
+secrets_watcher:
+  name: "secrets"
+  debounce_ms: 250
+  poll_interval_seconds: 30
+  max_walk_depth: 16
+  transient_retry_delay_ms: 50
+  probe_timeout_seconds: 5
+  retry_initial_backoff_seconds: 2
+  retry_max_backoff_seconds: 60
 "#,
         )
         .unwrap();
 
-        let cfg = ServiceConfig::from_yaml_and_secrets(&valid_yaml, None)
-            .expect("valid YAML should load and validate");
-        let _ = fs::remove_file(&valid_yaml);
+        let cfg = ServiceConfig::from_yaml_and_secrets(&valid_yaml, Some(&secrets_dir))
+            .expect("valid YAML and secrets should load and validate");
         assert_eq!(cfg.webservice.port().unwrap(), 8080);
         assert_eq!(cfg.webservice.prefix, "/api/angry-agent/v1");
+        let db = cfg.persistence.unwrap().db.unwrap();
+        assert_eq!(db.role.as_deref(), Some("db0_angry_agent"));
+        let conn = db.connection.unwrap();
+        assert_eq!(conn.username.as_deref(), Some("db0_angry_agent_a"));
+        assert_eq!(conn.password.as_deref(), Some("p@ss:word#1"));
+        assert_eq!(
+            cfg.auth.unwrap().m2m_client_secret.as_deref(),
+            Some("m2m-s3cr3t")
+        );
+    }
+
+    #[test]
+    fn chart_default_config_loads_and_validates() {
+        let chart_cfg =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../charts/agent-be/configs/config.yaml");
+        let cfg = ServiceConfig::from_yaml_and_secrets(&chart_cfg, None)
+            .expect("charts/agent-be/configs/config.yaml must load and validate");
+        assert_eq!(cfg.hams.port, 8079);
+        assert_eq!(cfg.secrets_watcher.name, "secrets");
     }
 }

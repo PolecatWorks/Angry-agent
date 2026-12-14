@@ -348,7 +348,7 @@ pub async fn auth_middleware(mut request: Request, next: Next) -> Response {
 pub struct M2mTokenClient {
     token_url: Url,
     client_id: String,
-    client_secret: String,
+    client_secret: Arc<arc_swap::ArcSwap<String>>,
     scope: Option<String>,
     http: reqwest::Client,
     cached: Arc<RwLock<Option<(String, Instant)>>>,
@@ -375,11 +375,17 @@ impl M2mTokenClient {
         Ok(Self {
             token_url,
             client_id,
-            client_secret,
+            client_secret: Arc::new(arc_swap::ArcSwap::from_pointee(client_secret)),
             scope,
             http,
             cached: Arc::new(RwLock::new(None)),
         })
+    }
+
+    pub async fn update_client_secret(&self, new_secret: String) {
+        self.client_secret.store(Arc::new(new_secret));
+        let mut guard = self.cached.write().await;
+        *guard = None;
     }
 
     pub async fn get_token(&self) -> Result<String, AuthError> {
@@ -392,10 +398,11 @@ impl M2mTokenClient {
             }
         }
 
+        let current_secret = (**self.client_secret.load()).clone();
         let mut form = vec![
             ("grant_type", "client_credentials".to_string()),
             ("client_id", self.client_id.clone()),
-            ("client_secret", self.client_secret.clone()),
+            ("client_secret", current_secret),
         ];
         if let Some(scope) = &self.scope {
             form.push(("scope", scope.clone()));
@@ -451,6 +458,7 @@ mod tests {
             expected_audience: "angry-agent-api".to_string(),
             client_id: "angry-agent-api".to_string(),
             jwks_cache_ttl_seconds: 300,
+            m2m_client_secret: None,
         }
     }
 
@@ -540,5 +548,51 @@ mod tests {
             verifier.verify_token(&wrong_aud_jwt).await,
             Err(AuthError::InvalidToken(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn m2m_token_client_rotates_secret_and_invalidates_cache() {
+        use axum::{routing::post, Form, Json, Router};
+        use std::collections::HashMap;
+        use tokio::net::TcpListener;
+
+        async fn token_handler(
+            Form(params): Form<HashMap<String, String>>,
+        ) -> Json<serde_json::Value> {
+            let secret = params.get("client_secret").cloned().unwrap_or_default();
+            Json(json!({
+                "access_token": format!("tok-{secret}"),
+                "expires_in": 3600
+            }))
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new().route("/token", post(token_handler));
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let token_url = Url::parse(&format!("http://{addr}/token")).unwrap();
+        let client = M2mTokenClient::new(
+            token_url,
+            "angry-agent-sa".to_string(),
+            "secret-v1".to_string(),
+            None,
+        )
+        .unwrap();
+
+        let first = client.get_token().await.unwrap();
+        assert_eq!(first, "tok-secret-v1");
+        // Cached hit
+        let cached = client.get_token().await.unwrap();
+        assert_eq!(cached, "tok-secret-v1");
+
+        // Rotate secret -> invalidates cache and uses secret-v2
+        client.update_client_secret("secret-v2".to_string()).await;
+        let rotated = client.get_token().await.unwrap();
+        assert_eq!(rotated, "tok-secret-v2");
+
+        server.abort();
     }
 }
