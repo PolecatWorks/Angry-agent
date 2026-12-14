@@ -53,7 +53,6 @@ pub fn init_hams(
         name: env!("CARGO_PKG_NAME").to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         address: SocketAddr::from(([0, 0, 0, 0], hams_port)),
-        ..Default::default()
     };
 
     info!(

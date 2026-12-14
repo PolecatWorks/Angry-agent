@@ -361,12 +361,11 @@ impl ServiceConfig {
 
         let m2m_secret_file = secrets_dir.join("auth/m2m/client_secret");
         if m2m_secret_file.exists() {
-            let s = fs::read_to_string(&m2m_secret_file).map_err(|source| {
-                ConfigError::ReadSecret {
+            let s =
+                fs::read_to_string(&m2m_secret_file).map_err(|source| ConfigError::ReadSecret {
                     path: m2m_secret_file,
                     source,
-                }
-            })?;
+                })?;
             let trimmed = s.trim().to_string();
             if trimmed.is_empty() {
                 return Err(ConfigError::InvalidAuthConfig(
@@ -836,8 +835,8 @@ secrets_watcher:
 
     #[test]
     fn chart_default_config_loads_and_validates() {
-        let chart_cfg =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../charts/agent-be/configs/config.yaml");
+        let chart_cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../charts/agent-be/configs/config.yaml");
         let cfg = ServiceConfig::from_yaml_and_secrets(&chart_cfg, None)
             .expect("charts/agent-be/configs/config.yaml must load and validate");
         assert_eq!(cfg.hams.port, 8079);

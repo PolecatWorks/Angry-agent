@@ -139,9 +139,7 @@ fn run_start_cmd(config_path: &Path, secrets_path: Option<&Path>) -> Result<(), 
     // 2. Fail-fast initialize SecretWatcher before opening DB or binding HTTP when --secrets is set
     let (secret_watcher, secret_rx) = match secrets_path {
         Some(sec_dir) => {
-            let watcher_cfg = cfg
-                .secrets_watcher
-                .to_watcher_config(sec_dir.to_path_buf());
+            let watcher_cfg = cfg.secrets_watcher.to_watcher_config(sec_dir.to_path_buf());
             let watcher = SecretWatcher::new(watcher_cfg)?;
             let rx = watcher.subscribe();
             (Some(watcher), Some((sec_dir.to_path_buf(), rx)))
@@ -227,15 +225,16 @@ fn run_start_cmd(config_path: &Path, secrets_path: Option<&Path>) -> Result<(), 
     // 8. Spawn secret reload task on application runtime if --secrets was configured
     let reload_handle = match (secret_rx, hams.secret_watcher_handle()) {
         (Some((sec_dir, rx)), Some(watcher_handle)) => {
-            let cfg_path = config_path.to_path_buf();
-            let watcher_settings = cfg.secrets_watcher.clone();
+            let reload_ctx = reload::ReloadContext {
+                config_path: config_path.to_path_buf(),
+                secrets_dir: sec_dir,
+                settings: cfg.secrets_watcher.clone(),
+                pool,
+                m2m_client: None,
+            };
             let reload_ct = ct.clone();
             Some(rt.spawn(reload::run_reload_loop(
-                cfg_path,
-                sec_dir,
-                watcher_settings,
-                pool,
-                None,
+                reload_ctx,
                 rx,
                 watcher_handle,
                 reload_ct,

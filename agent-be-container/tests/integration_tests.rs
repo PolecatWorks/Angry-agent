@@ -212,12 +212,9 @@ async fn test_sample_expense_claim_form_switch_and_submission() {
 
 #[test]
 fn test_hams_health_and_probes() {
-    let mut hams = agentrs_be::hams::init_hams(
-        8077,
-        None,
-        tokio_util::sync::CancellationToken::new(),
-    )
-    .expect("Failed to initialize HaMS");
+    let mut hams =
+        agentrs_be::hams::init_hams(8077, None, tokio_util::sync::CancellationToken::new())
+            .expect("Failed to initialize HaMS");
     assert!(
         !hams.is_ready(),
         "HaMS ready probe must start false until boot completes"

@@ -126,19 +126,23 @@ pub async fn reload_once(
 
         let new_opts = conn_cfg.connect_options(db_cfg.role.as_deref())?;
 
-        let mut probe_conn = tokio::time::timeout(probe_timeout, PgConnection::connect_with(&new_opts))
-            .await
-            .map_err(|_| ReloadError::ProbeTimeout {
-                timeout_secs: probe_timeout.as_secs(),
-            })?
-            .map_err(ReloadError::ProbeConnect)?;
+        let mut probe_conn =
+            tokio::time::timeout(probe_timeout, PgConnection::connect_with(&new_opts))
+                .await
+                .map_err(|_| ReloadError::ProbeTimeout {
+                    timeout_secs: probe_timeout.as_secs(),
+                })?
+                .map_err(ReloadError::ProbeConnect)?;
 
-        tokio::time::timeout(probe_timeout, sqlx::query("SELECT 1").execute(&mut probe_conn))
-            .await
-            .map_err(|_| ReloadError::ProbeTimeout {
-                timeout_secs: probe_timeout.as_secs(),
-            })?
-            .map_err(ReloadError::ProbeQuery)?;
+        tokio::time::timeout(
+            probe_timeout,
+            sqlx::query("SELECT 1").execute(&mut probe_conn),
+        )
+        .await
+        .map_err(|_| ReloadError::ProbeTimeout {
+            timeout_secs: probe_timeout.as_secs(),
+        })?
+        .map_err(ReloadError::ProbeQuery)?;
 
         if let Err(err) = probe_conn.close().await {
             warn!("Failed to close probe PostgreSQL connection cleanly: {err}");
@@ -162,19 +166,23 @@ pub async fn reload_once(
     Ok(())
 }
 
+pub struct ReloadContext {
+    pub config_path: PathBuf,
+    pub secrets_dir: PathBuf,
+    pub settings: SecretsWatcherSettings,
+    pub pool: Option<PgPool>,
+    pub m2m_client: Option<M2mTokenClient>,
+}
+
 pub async fn run_reload_loop(
-    config_path: PathBuf,
-    secrets_dir: PathBuf,
-    settings: SecretsWatcherSettings,
-    pool: Option<PgPool>,
-    m2m_client: Option<M2mTokenClient>,
+    ctx: ReloadContext,
     mut rx: watch::Receiver<SecretSnapshot>,
     handle: SecretWatcherHandle,
     ct: CancellationToken,
 ) {
-    let probe_timeout = Duration::from_secs(settings.probe_timeout_seconds);
-    let initial_backoff = Duration::from_secs(settings.retry_initial_backoff_seconds);
-    let max_backoff = Duration::from_secs(settings.retry_max_backoff_seconds);
+    let probe_timeout = Duration::from_secs(ctx.settings.probe_timeout_seconds);
+    let initial_backoff = Duration::from_secs(ctx.settings.retry_initial_backoff_seconds);
+    let max_backoff = Duration::from_secs(ctx.settings.retry_max_backoff_seconds);
 
     // Mark the initial snapshot seen at startup so we only reload on subsequent changes.
     let _ = rx.borrow_and_update();
@@ -222,10 +230,10 @@ pub async fn run_reload_loop(
         );
 
         let result = reload_once(
-            &config_path,
-            &secrets_dir,
-            pool.as_ref(),
-            m2m_client.as_ref(),
+            &ctx.config_path,
+            &ctx.secrets_dir,
+            ctx.pool.as_ref(),
+            ctx.m2m_client.as_ref(),
             probe_timeout,
         )
         .await;
@@ -302,10 +310,22 @@ mod tests {
     #[test]
     fn backoff_doubles_and_caps_at_max() {
         let max = Duration::from_secs(10);
-        assert_eq!(next_backoff(Duration::from_secs(2), max), Duration::from_secs(4));
-        assert_eq!(next_backoff(Duration::from_secs(4), max), Duration::from_secs(8));
-        assert_eq!(next_backoff(Duration::from_secs(8), max), Duration::from_secs(10));
-        assert_eq!(next_backoff(Duration::from_secs(10), max), Duration::from_secs(10));
+        assert_eq!(
+            next_backoff(Duration::from_secs(2), max),
+            Duration::from_secs(4)
+        );
+        assert_eq!(
+            next_backoff(Duration::from_secs(4), max),
+            Duration::from_secs(8)
+        );
+        assert_eq!(
+            next_backoff(Duration::from_secs(8), max),
+            Duration::from_secs(10)
+        );
+        assert_eq!(
+            next_backoff(Duration::from_secs(10), max),
+            Duration::from_secs(10)
+        );
     }
 
     #[tokio::test]
@@ -316,8 +336,9 @@ mod tests {
         std::fs::write(secrets_dir.join("token"), "v1").unwrap();
 
         let settings = sample_settings();
-        let watcher =
-            std::sync::Arc::new(SecretWatcher::new(settings.to_watcher_config(secrets_dir.clone())).unwrap());
+        let watcher = std::sync::Arc::new(
+            SecretWatcher::new(settings.to_watcher_config(secrets_dir.clone())).unwrap(),
+        );
         let rx = watcher.subscribe();
         let handle = watcher.handle();
         let ct = CancellationToken::new();
@@ -331,11 +352,13 @@ mod tests {
         // Point to a missing YAML file so reload_once fails deterministically.
         let missing_cfg = tmp.path().join("does-not-exist.yaml");
         let task = tokio::spawn(run_reload_loop(
-            missing_cfg,
-            secrets_dir.clone(),
-            settings,
-            None,
-            None,
+            ReloadContext {
+                config_path: missing_cfg,
+                secrets_dir: secrets_dir.clone(),
+                settings,
+                pool: None,
+                m2m_client: None,
+            },
             rx,
             handle.clone(),
             ct.clone(),
