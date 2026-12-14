@@ -53,6 +53,6 @@ spec:
           resources:
           {{- toYaml . | nindent 12 }}
           {{- end }}
-          volumeMounts: []
+          volumeMounts: {{- include "agent-be.volumeMounts" . | nindent 12 }}
 {{- end }}{{/* with */}}
 {{- end  }}{{/* if .Values.schema */}}

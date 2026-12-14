@@ -13,8 +13,11 @@ auth:
 persistence:
   db:
     pool_size: 20
+    min_connections: 1
     automigrate: true
     acquire_timeout: 3
+    idle_timeout_seconds: 300
+    max_lifetime_seconds: 1800
     connection:
       url: postgresql://localhost:5432/agentdb
 
@@ -28,3 +31,13 @@ hams:
     fails: 2
     preflights: []
     shutdowns: []
+
+secrets_watcher:
+  name: "secrets"
+  debounce_ms: 250
+  poll_interval_seconds: 30
+  max_walk_depth: 16
+  transient_retry_delay_ms: 50
+  probe_timeout_seconds: 5
+  retry_initial_backoff_seconds: 2
+  retry_max_backoff_seconds: 60

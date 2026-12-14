@@ -44,6 +44,9 @@ pub enum ConfigError {
 
     #[error("Invalid HaMS configuration: {0}")]
     InvalidHamsConfig(String),
+
+    #[error("Invalid secrets_watcher configuration: {0}")]
+    InvalidSecretsWatcherConfig(String),
 }
 
 #[derive(Debug, Error)]
@@ -65,6 +68,9 @@ pub enum BootError {
 
     #[error("HaMS error: {0}")]
     Hams(#[from] hams::error::HamsError),
+
+    #[error("Secret watcher initialization failed: {0}")]
+    Watcher(#[from] hams::watcher::WatcherError),
 
     #[error("Failed to bind TCP listener on {addr}: {source}")]
     Bind {

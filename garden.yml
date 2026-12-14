@@ -110,6 +110,7 @@ spec:
         jwks_cache_ttl_seconds: 300
       persistence:
         db:
+          role: db0_angry_agent
           connection:
             url: postgresql://cnpg-db0-cluster-rw.dbs:5432/angry_agent
       main_aiclient:
@@ -135,17 +136,6 @@ spec:
                     path: persistence/db/connection/username
                   - key: password
                     path: persistence/db/connection/password
-    env:
-      - name: APP_PERSISTENCE__DB__CONNECTION__USERNAME
-        valueFrom:
-          secretKeyRef:
-            name: db0-angry-agent-user
-            key: username
-      - name: APP_PERSISTENCE__DB__CONNECTION__PASSWORD
-        valueFrom:
-          secretKeyRef:
-            name: db0-angry-agent-user
-            key: password
 
     image:
       repository: ${local.env.AGENT_BE_IMAGE || "ghcr.io/polecatworks/angry-agent-be"}

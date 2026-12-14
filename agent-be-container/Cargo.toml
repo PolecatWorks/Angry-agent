@@ -29,8 +29,9 @@ futures = "0.3"
 tokio-stream = { version = "0.1", features = ["sync"] }
 thiserror = "2.0"
 rig-core = "0.46"
-hams = { git = "https://github.com/PolecatWorks/hams.git", version = "0.3.0" }
-ffi-log2 = { git = "https://github.com/PolecatWorks/hams.git", version = "0.1.0" }
+hams = { git = "https://github.com/PolecatWorks/hams.git", branch = "main" }
+arc-swap = "1.7"
+tokio-util = "0.7"
 sqlx = { version = "0.9.0", features = ["postgres", "runtime-tokio", "tls-rustls", "chrono", "uuid", "migrate"] }
 jsonwebtoken = "9"
 clap = { version = "4.6.9", features = ["derive"] }
@@ -43,3 +44,4 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 axum-test = "17"
 rand = "0.8"
 rsa = "0.9"
+tempfile = "3"

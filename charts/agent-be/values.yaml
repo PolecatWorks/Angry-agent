@@ -136,11 +136,13 @@ volumes: &volumes
 volumeMounts: &volume-mount
   - name: configs
     mountPath: /opt/app/configs
+    readOnly: true
   # - name: objects
   #   # TODO: remove objects as we use real object-store
   #   mountPath: /opt/app/objects
   - name: secrets
     mountPath: /opt/app/secrets
+    readOnly: true
 
 # virtualservice:
 #   targetService: dynamic-lists
