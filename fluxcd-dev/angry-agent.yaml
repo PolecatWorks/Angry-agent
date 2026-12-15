@@ -53,7 +53,7 @@ spec:
       retries: 3
   values:
     image:
-      tag: sha-880594517358c17a9652353ca6d3e6f195129a5e
+      tag: sha-6212c9cb72f01b80ff927e08e2cf151860936e4f
       pullPolicy: Always
     configs:
       webservice:
