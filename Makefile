@@ -11,9 +11,9 @@ RUST_APPS := agent-be
 NODE_APPS := agent-ui
 APPS := $(NODE_APPS) $(RUST_APPS)
 
-agent-be_PORT := 8080
-agent-be_HEALTH_PORT := 8079
-agent-ui_PORT := 3001
+agent-be_PORT ?= 8082
+agent-be_HEALTH_PORT ?= 8092
+agent-ui_PORT ?= 3001
 
 agent-be_INTERNAL_PORT := 8080
 agent-be_INTERNAL_HEALTH_PORT := 8079
@@ -30,7 +30,8 @@ help:
 	@echo "  make test              Run tests for all components (agent-ui-test, agent-be-test)"
 	@echo "  make agent-be-test     Run Rust backend unit & integration tests"
 	@echo "  make agent-ui-test     Run Angular frontend unit tests"
-	@echo "  make agent-be-dev      Run Rust backend locally on port $(agent-be_PORT)"
+	@echo "  make agent-be-dev      Run Rust backend locally on port $(agent-be_PORT) (HaMS $(agent-be_HEALTH_PORT))"
+	@echo "  make agent-be-watch    Run Rust backend with cargo watch on port $(agent-be_PORT) (HaMS $(agent-be_HEALTH_PORT))"
 	@echo "  make agent-ui-dev      Run Angular frontend dev server on port $(agent-ui_PORT)"
 	@echo "  make build-be          Build agent-be Docker image"
 	@echo "  make build-fe          Build agent-ui Docker image"
@@ -65,7 +66,7 @@ $(foreach app,$(NODE_APPS),$(app)-container/node_modules):%-container/node_modul
 # Run dev server (Node)
 $(foreach app,$(NODE_APPS),$(app)-dev):%-dev:%-container/node_modules
 	-@lsof -t -i :$($*_PORT) | xargs kill -9 2>/dev/null || true
-	cd $*-container && ng serve --port ${$*_PORT}
+	cd $*-container && npx ng serve --port ${$*_PORT}
 
 # Run tests (Node)
 $(foreach app,$(NODE_APPS),$(app)-test):%-test:%-container/node_modules
@@ -76,7 +77,12 @@ $(foreach app,$(NODE_APPS),$(app)-test):%-test:%-container/node_modules
 $(foreach app,$(RUST_APPS),$(app)-dev):%-dev:
 	-@lsof -t -i :$($*_PORT) | xargs kill -9 2>/dev/null || true
 	$(if $($*_HEALTH_PORT),-@lsof -t -i :$($*_HEALTH_PORT) | xargs kill -9 2>/dev/null || true)
-	cd $*-container && cargo run -- start --config ../charts/agent-be/configs/config.yaml
+	cd $*-container && cargo run -- start --config config/local.yaml
+
+$(foreach app,$(RUST_APPS),$(app)-watch):%-watch:
+	-@lsof -t -i :$($*_PORT) | xargs kill -9 2>/dev/null || true
+	$(if $($*_HEALTH_PORT),-@lsof -t -i :$($*_HEALTH_PORT) | xargs kill -9 2>/dev/null || true)
+	cd $*-container && cargo watch -w src -w config -x 'run -- start --config config/local.yaml'
 
 $(foreach app,$(RUST_APPS),$(app)-test):%-test:
 	cd $*-container && cargo test

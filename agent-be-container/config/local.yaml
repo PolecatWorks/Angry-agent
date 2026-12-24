@@ -1,0 +1,43 @@
+---
+webservice:
+  url: http://0.0.0.0:8082
+  prefix: "/api/angry-agent/v1"
+
+auth:
+  issuer_url: "http://keycloak.k8s/auth/realms/data-agent"
+  jwks_url: "http://keycloak.k8s/auth/realms/data-agent/protocol/openid-connect/certs"
+  expected_audience: "angry-agent-api"
+  client_id: "angry-agent-api"
+  jwks_cache_ttl_seconds: 300
+
+persistence:
+  db:
+    pool_size: 20
+    min_connections: 1
+    automigrate: true
+    acquire_timeout: 3
+    idle_timeout_seconds: 300
+    max_lifetime_seconds: 1800
+    connection:
+      url: postgresql://localhost:5432/agentdb
+
+hams:
+  url: http://0.0.0.0:8092
+  port: 8092
+  prefix: hams
+  shutdownDuration: P0DT0H0M10S
+  checks:
+    timeout: 5
+    fails: 2
+    preflights: []
+    shutdowns: []
+
+secrets_watcher:
+  name: "secrets"
+  debounce_ms: 250
+  poll_interval_seconds: 30
+  max_walk_depth: 16
+  transient_retry_delay_ms: 50
+  probe_timeout_seconds: 5
+  retry_initial_backoff_seconds: 2
+  retry_max_backoff_seconds: 60
