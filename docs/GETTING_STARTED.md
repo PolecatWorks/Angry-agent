@@ -12,7 +12,7 @@ Unlike traditional conversational interfaces where the AI only replies in text, 
 
 ```mermaid
 flowchart LR
-    subgraph UI["Angry-Agent UI (agent-ui-container :4200)"]
+    subgraph UI["Angry-Agent UI (agent-ui-container :3001)"]
         LHS["Left Panel: Conversational Chat\n• Prompts & Natural Language\n• Tool Call Tracing\n• Human-in-the-Loop Approvals"]
         RHS["Right Panel: Live Form Canvas\n• Angular Native Federation MFE\n• Real-Time RFC 6902 JSON Patching\n• Non-destructive Conflict Avoidance"]
     end
@@ -38,43 +38,41 @@ flowchart LR
 
 | Component | Path | Technology | Port | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| **PostgreSQL** | Docker | PostgreSQL 16 + `pgvector` | `5432` | Thread history, checkpoints, user settings, embeddings |
-| **Rust Backend (`agentrs-be`)** | `agentrs-be-container/` | Axum, Tokio, rig-core | `8080` (API), `8079` (HaMS) | High-speed AG-UI SSE streaming & JSON Patch state deltas *(Recommended)* |
-| **Python Backend (`agent-be`)** | `agent-be-container/` | Aiohttp, LangGraph, Poetry | `8080` | MultiServerMCPClient & LangGraph agent workflows |
-| **Frontend Shell (`agent-ui`)** | `agent-ui-container/` | Angular 21, Tailwind CSS | `4200` | Host MFE shell with resizable two-pane workspace |
+| **PostgreSQL** | Docker (`make db-local`) | PostgreSQL + `pgvector` | `5432` | Thread history, checkpoints, user settings, embeddings |
+| **Rust Backend (`agent-be`)** | `agent-be-container/` | Axum, Tokio, rig-core, sqlx | `8080` (API), `8079` (HaMS health) | AG-UI SSE streaming & JSON Patch state deltas |
+| **Frontend Shell (`agent-ui`)** | `agent-ui-container/` | Angular, Tailwind CSS | `3001` (`make agent-ui-dev`) | Host MFE shell with resizable two-pane workspace |
+
+> [!NOTE]
+> Run `make help` at the repository root to list every available target.
 
 ---
 
 ## 3. Step-by-Step Local Setup
 
+**Prerequisites**: Docker, a Rust toolchain, and Node.js/npm.
+
 ### Step 1: Start PostgreSQL
-From the repository root, start the local database container:
+From the repository root:
 ```bash
 make db-local
 ```
+Leave this terminal running (the container is removed when stopped).
 
-### Step 2: Start the Backend Service
-You can choose between the high-performance Rust backend or Python LangGraph backend:
-
-- **Option A: Rust Backend (`agentrs-be`)** *(Recommended)*:
-  ```bash
-  make agentrs-be-dev
-  ```
-  *Launches with hot-reloading on port `8080` and HaMS health monitoring on port `8079`.*
-
-- **Option B: Python Backend (`agent-be`)**:
-  ```bash
-  make agent-be-docker-run
-  ```
-
-### Step 3: Start the Angular Frontend
-Open a separate terminal window:
+### Step 2: Start the Backend
+In a second terminal:
 ```bash
-cd agent-ui-container && npm start
+make agent-be-dev
 ```
+The API listens on port `8080` and HaMS health probes on `8079` (`/hams/alive`, `/hams/ready`). Startup is fail-fast: invalid config or an unreachable database aborts boot with an error.
 
-Open your browser at:
-👉 **`http://localhost:4200`**
+### Step 3: Start the Frontend
+In a third terminal:
+```bash
+make agent-ui-dev
+```
+Open your browser at **`http://localhost:3001`**.
+
+---
 
 ---
 
@@ -139,17 +137,14 @@ Open your browser at:
 
 ## 6. Running Tests
 
-To verify your environment before making changes:
+Always use the Makefile targets:
 
-- **Rust Backend Tests**:
-  ```bash
-  make agentrs-be-test
-  ```
-- **Frontend Unit Tests**:
-  ```bash
-  cd agent-ui-container && npm test -- --watch=false
-  ```
-- **Python Backend Tests**:
-  ```bash
-  make agent-be-test
-  ```
+```bash
+make agent-be-test   # Rust backend unit & integration tests
+make agent-ui-test   # Angular frontend unit tests
+make test            # Both
+```
+
+## 7. Next Steps
+- Sample forms live in `agent-be-container/tests/sample_forms/`.
+- See [`agent-be-container/README.md`](../agent-be-container/README.md) for API endpoints and [`spec/ARCHITECTURE.md`](../spec/ARCHITECTURE.md) for design details.
