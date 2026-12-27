@@ -15,7 +15,7 @@ spec:
   values:
     image:
       repository: ghcr.io/polecatworks/angry-agent-ui
-      tag: sha-4c297b9648518b3d850c4595bd1667a6ced169e9
+      tag: sha-9881482e6fcf43a43eba7ad004bb1320ee100c95
       pullPolicy: Always # Dev ONLY
     env:
       - name: SERVE_ROOT
