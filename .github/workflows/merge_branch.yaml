@@ -1,0 +1,58 @@
+name: Merge Branch
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      agent_be: ${{ steps.filter.outputs.agent_be }}
+      agent_ui: ${{ steps.filter.outputs.agent_ui }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            agent_be:
+              - 'agent-be-container/**'
+              - '.github/workflows/merge_branch.yaml'
+            agent_ui:
+              - 'agent-ui-container/**'
+              - '.github/workflows/merge_branch.yaml'
+
+  agent-be:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.agent_be == 'true'
+    uses: polecatworks/ci-workflows/.github/workflows/docker-merge_branch.yaml@main
+    with:
+      component_dir: agent-be-container
+      image_name: ghcr.io/polecatworks/angry-agent-be
+      deployment_name: angry-agent
+      namespace: data-agent-dev
+    secrets: inherit
+
+  agent-ui:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.agent_ui == 'true'
+    uses: polecatworks/ci-workflows/.github/workflows/docker-merge_branch.yaml@main
+    with:
+      component_dir: agent-ui-container
+      image_name: ghcr.io/polecatworks/angry-agent-ui
+      deployment_name: mfe-angry-agent
+      namespace: data-agent-dev
+    secrets: inherit
+
+  fluxcd:
+    needs: [agent-be, agent-ui]
+    if: always() && (needs.agent-be.result == 'success' || needs.agent-ui.result == 'success')
+    uses: polecatworks/ci-workflows/.github/workflows/fluxcd-merge_branch.yaml@main
+    with:
+      fluxcd_file: fluxcd-dev/angry-agent.yaml
+      ui_dir: agent-ui-container
+      ui_release_name: mfe-angry-agent
+      be_dir: agent-be-container
+      be_release_name: angry-agent
+    secrets: inherit

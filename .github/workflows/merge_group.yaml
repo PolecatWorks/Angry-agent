@@ -1,0 +1,36 @@
+name: Publish
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+    branches: [main]
+
+jobs:
+  agent-be:
+    uses: polecatworks/ci-workflows/.github/workflows/docker-merge_group.yaml@main
+    with:
+      component_dir: agent-be-container
+      image_name: ghcr.io/polecatworks/angry-agent-be
+    secrets: inherit
+
+  agent-ui:
+    uses: polecatworks/ci-workflows/.github/workflows/docker-merge_group.yaml@main
+    with:
+      component_dir: agent-ui-container
+      image_name: ghcr.io/polecatworks/angry-agent-ui
+    secrets: inherit
+
+  helm:
+    uses: polecatworks/ci-workflows/.github/workflows/helm-merge_group.yaml@main
+    with:
+      chart_path: charts/agent-be
+    secrets: inherit
+
+  integration-tests:
+    needs: [agent-be, agent-ui, helm]
+    if: github.event_name == 'merge_group' && always() && (needs.agent-be.result == 'success' || needs.agent-be.result == 'skipped') && (needs.agent-ui.result == 'success' || needs.agent-ui.result == 'skipped') && (needs.helm.result == 'success' || needs.helm.result == 'skipped')
+    uses: polecatworks/ci-workflows/.github/workflows/integration-test-merge_group.yaml@main
+    with:
+      namespace_prefix: angry-agent
+    secrets: inherit
