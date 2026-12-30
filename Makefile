@@ -44,6 +44,9 @@ help:
 
 all: build-fe build-be helm-package
 
+lint:
+	cd agent-be-container && cargo fmt --check && cargo clippy --all-targets -- -D warnings
+
 test:
 	@echo "Running tests for all components..."
 	$(MAKE) tests
