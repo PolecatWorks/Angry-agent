@@ -1,132 +1,132 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<robot generator="Robot 7.5.1 (Python 3.14.11 on linux)" generated="2026-12-30T10:07:30.516246" rpa="false" schemaversion="5">
+<robot generator="Robot 7.5.1 (Python 3.14.11 on linux)" generated="2026-12-30T10:14:06.729782" rpa="false" schemaversion="5">
 <suite id="s1" name="Robot-Tests" source="/tmp/robot-tests">
 <suite id="s1-s1" name="Tests" source="/tmp/robot-tests/tests">
 <suite id="s1-s1-s1" name="Test Be" source="/tmp/robot-tests/tests/test_be.robot">
 <test id="s1-s1-s1-t1" name="Backend Health Check" line="9">
 <kw name="GET" owner="RequestsLibrary">
-<msg time="2026-12-30T10:07:30.621125" level="DEBUG">Starting new HTTP connection (1): agent-be:80</msg>
-<msg time="2026-12-30T10:07:30.622995" level="DEBUG">http://agent-be:80 "GET /health HTTP/1.1" 200 92</msg>
-<msg time="2026-12-30T10:07:30.623315" level="INFO">GET Request : url=http://agent-be/health 
+<msg time="2026-12-30T10:14:06.824385" level="DEBUG">Starting new HTTP connection (1): agent-be:80</msg>
+<msg time="2026-12-30T10:14:06.827133" level="DEBUG">http://agent-be:80 "GET /health HTTP/1.1" 200 92</msg>
+<msg time="2026-12-30T10:14:06.827420" level="INFO">GET Request : url=http://agent-be/health 
  path_url=/health 
  headers={'User-Agent': 'python-requests/2.34.2', 'Accept-Encoding': 'gzip, deflate, zstd', 'Accept': '*/*', 'Connection': 'keep-alive'} 
  body=None 
  </msg>
-<msg time="2026-12-30T10:07:30.623411" level="INFO">GET Response : url=http://agent-be/health 
+<msg time="2026-12-30T10:14:06.827535" level="INFO">GET Response : url=http://agent-be/health 
  status=200, reason=OK 
- headers={'content-type': 'application/json', 'vary': 'origin, access-control-request-method, access-control-request-headers', 'access-control-allow-origin': '*', 'content-length': '92', 'date': 'Wed, 30 Dec 2026 10:07:30 GMT'} 
+ headers={'content-type': 'application/json', 'vary': 'origin, access-control-request-method, access-control-request-headers', 'access-control-allow-origin': '*', 'content-length': '92', 'date': 'Wed, 30 Dec 2026 10:13:41 GMT'} 
  body={"container":"agentrs-be-container","protocol":"AG-UI v1.0","status":"ok","version":"0.1.0"} 
  </msg>
-<msg time="2026-12-30T10:07:30.623544" level="INFO">${response} = &lt;Response [200]&gt;</msg>
+<msg time="2026-12-30T10:14:06.827670" level="INFO">${response} = &lt;Response [200]&gt;</msg>
 <var>${response}</var>
 <arg>${BASE_URL}/health</arg>
 <arg>expected_status=200</arg>
 <doc>Sends a GET request.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.619421" elapsed="0.004155"/>
+<status status="PASS" start="2026-12-30T10:14:06.822899" elapsed="0.004803"/>
 </kw>
 <kw name="Log" owner="BuiltIn">
-<msg time="2026-12-30T10:07:30.624337" level="INFO">Response was: {"container":"agentrs-be-container","protocol":"AG-UI v1.0","status":"ok","version":"0.1.0"}</msg>
+<msg time="2026-12-30T10:14:06.828351" level="INFO">Response was: {"container":"agentrs-be-container","protocol":"AG-UI v1.0","status":"ok","version":"0.1.0"}</msg>
 <arg>Response was: ${response.content}</arg>
 <doc>Logs the given message with the given level.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.623796" elapsed="0.000601"/>
+<status status="PASS" start="2026-12-30T10:14:06.827919" elapsed="0.000494"/>
 </kw>
 <kw name="Should Contain" owner="BuiltIn">
 <arg>${response.text}</arg>
 <arg>ok</arg>
 <doc>Fails if the `container` does not contain the `item` one or more times.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.624527" elapsed="0.000689"/>
+<status status="PASS" start="2026-12-30T10:14:06.828546" elapsed="0.000497"/>
 </kw>
 <doc>Test to verify the agent backend is responding to alive checks without requiring authentication.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.618324" elapsed="0.007066"/>
+<status status="PASS" start="2026-12-30T10:14:06.821833" elapsed="0.007334"/>
 </test>
 <test id="s1-s1-s1-t2" name="Backend Prefixed Health Check" line="15">
 <kw name="GET" owner="RequestsLibrary">
-<msg time="2026-12-30T10:07:30.627261" level="DEBUG">Starting new HTTP connection (1): agent-be:80</msg>
-<msg time="2026-12-30T10:07:30.628687" level="DEBUG">http://agent-be:80 "GET /api/angry-agent/v1/health HTTP/1.1" 200 92</msg>
-<msg time="2026-12-30T10:07:30.628943" level="INFO">GET Request : url=http://agent-be/api/angry-agent/v1/health 
+<msg time="2026-12-30T10:14:06.830707" level="DEBUG">Starting new HTTP connection (1): agent-be:80</msg>
+<msg time="2026-12-30T10:14:06.835025" level="DEBUG">http://agent-be:80 "GET /api/angry-agent/v1/health HTTP/1.1" 200 92</msg>
+<msg time="2026-12-30T10:14:06.835273" level="INFO">GET Request : url=http://agent-be/api/angry-agent/v1/health 
  path_url=/api/angry-agent/v1/health 
  headers={'User-Agent': 'python-requests/2.34.2', 'Accept-Encoding': 'gzip, deflate, zstd', 'Accept': '*/*', 'Connection': 'keep-alive'} 
  body=None 
  </msg>
-<msg time="2026-12-30T10:07:30.629003" level="INFO">GET Response : url=http://agent-be/api/angry-agent/v1/health 
+<msg time="2026-12-30T10:14:06.835333" level="INFO">GET Response : url=http://agent-be/api/angry-agent/v1/health 
  status=200, reason=OK 
- headers={'content-type': 'application/json', 'vary': 'origin, access-control-request-method, access-control-request-headers', 'access-control-allow-origin': '*', 'content-length': '92', 'date': 'Wed, 30 Dec 2026 10:07:30 GMT'} 
+ headers={'content-type': 'application/json', 'vary': 'origin, access-control-request-method, access-control-request-headers', 'access-control-allow-origin': '*', 'content-length': '92', 'date': 'Wed, 30 Dec 2026 10:13:41 GMT'} 
  body={"container":"agentrs-be-container","protocol":"AG-UI v1.0","status":"ok","version":"0.1.0"} 
  </msg>
-<msg time="2026-12-30T10:07:30.629125" level="INFO">${response} = &lt;Response [200]&gt;</msg>
+<msg time="2026-12-30T10:14:06.835451" level="INFO">${response} = &lt;Response [200]&gt;</msg>
 <var>${response}</var>
 <arg>${BASE_URL}/api/angry-agent/v1/health</arg>
 <arg>expected_status=200</arg>
 <doc>Sends a GET request.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.626344" elapsed="0.002810"/>
+<status status="PASS" start="2026-12-30T10:14:06.829875" elapsed="0.005613"/>
 </kw>
 <kw name="Log" owner="BuiltIn">
-<msg time="2026-12-30T10:07:30.629825" level="INFO">Response was: {"container":"agentrs-be-container","protocol":"AG-UI v1.0","status":"ok","version":"0.1.0"}</msg>
+<msg time="2026-12-30T10:14:06.836083" level="INFO">Response was: {"container":"agentrs-be-container","protocol":"AG-UI v1.0","status":"ok","version":"0.1.0"}</msg>
 <arg>Response was: ${response.content}</arg>
 <doc>Logs the given message with the given level.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.629424" elapsed="0.000453"/>
+<status status="PASS" start="2026-12-30T10:14:06.835715" elapsed="0.000420"/>
 </kw>
 <kw name="Should Contain" owner="BuiltIn">
 <arg>${response.text}</arg>
 <arg>ok</arg>
 <doc>Fails if the `container` does not contain the `item` one or more times.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.630006" elapsed="0.000400"/>
+<status status="PASS" start="2026-12-30T10:14:06.836258" elapsed="0.000369"/>
 </kw>
 <doc>Test to verify the agent backend is responding to alive checks under the service prefix.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.625713" elapsed="0.004831"/>
+<status status="PASS" start="2026-12-30T10:14:06.829367" elapsed="0.007378"/>
 </test>
 <test id="s1-s1-s1-t3" name="Backend Unauthenticated Threads Fails Closed" line="21">
 <kw name="GET" owner="RequestsLibrary">
-<msg time="2026-12-30T10:07:30.632033" level="DEBUG">Starting new HTTP connection (1): agent-be:80</msg>
-<msg time="2026-12-30T10:07:30.633257" level="DEBUG">http://agent-be:80 "GET /api/angry-agent/v1/threads HTTP/1.1" 401 33</msg>
-<msg time="2026-12-30T10:07:30.633528" level="INFO">GET Request : url=http://agent-be/api/angry-agent/v1/threads 
+<msg time="2026-12-30T10:14:06.838319" level="DEBUG">Starting new HTTP connection (1): agent-be:80</msg>
+<msg time="2026-12-30T10:14:06.841824" level="DEBUG">http://agent-be:80 "GET /api/angry-agent/v1/threads HTTP/1.1" 401 33</msg>
+<msg time="2026-12-30T10:14:06.842033" level="INFO">GET Request : url=http://agent-be/api/angry-agent/v1/threads 
  path_url=/api/angry-agent/v1/threads 
  headers={'User-Agent': 'python-requests/2.34.2', 'Accept-Encoding': 'gzip, deflate, zstd', 'Accept': '*/*', 'Connection': 'keep-alive'} 
  body=None 
  </msg>
-<msg time="2026-12-30T10:07:30.633581" level="INFO">GET Response : url=http://agent-be/api/angry-agent/v1/threads 
+<msg time="2026-12-30T10:14:06.842085" level="INFO">GET Response : url=http://agent-be/api/angry-agent/v1/threads 
  status=401, reason=Unauthorized 
- headers={'content-type': 'application/json', 'content-length': '33', 'date': 'Wed, 30 Dec 2026 10:07:30 GMT'} 
+ headers={'content-type': 'application/json', 'content-length': '33', 'date': 'Wed, 30 Dec 2026 10:13:41 GMT'} 
  body={"error":"Bearer token required"} 
  </msg>
-<msg time="2026-12-30T10:07:30.633707" level="INFO">${response} = &lt;Response [401]&gt;</msg>
+<msg time="2026-12-30T10:14:06.842187" level="INFO">${response} = &lt;Response [401]&gt;</msg>
 <var>${response}</var>
 <arg>${BASE_URL}/api/angry-agent/v1/threads</arg>
 <arg>expected_status=401</arg>
 <doc>Sends a GET request.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.631289" elapsed="0.002446"/>
+<status status="PASS" start="2026-12-30T10:14:06.837460" elapsed="0.004753"/>
 </kw>
 <kw name="Log" owner="BuiltIn">
-<msg time="2026-12-30T10:07:30.634313" level="INFO">Response was: {"error":"Bearer token required"}</msg>
+<msg time="2026-12-30T10:14:06.842735" level="INFO">Response was: {"error":"Bearer token required"}</msg>
 <arg>Response was: ${response.content}</arg>
 <doc>Logs the given message with the given level.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.633929" elapsed="0.000439"/>
+<status status="PASS" start="2026-12-30T10:14:06.842392" elapsed="0.000392"/>
 </kw>
 <kw name="Should Contain" owner="BuiltIn">
 <arg>${response.text}</arg>
 <arg>Bearer token required</arg>
 <doc>Fails if the `container` does not contain the `item` one or more times.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.634494" elapsed="0.000462"/>
+<status status="PASS" start="2026-12-30T10:14:06.842904" elapsed="0.000356"/>
 </kw>
 <doc>Test to verify protected business endpoints require valid bearer authentication and fail closed with 401.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.630769" elapsed="0.004297"/>
+<status status="PASS" start="2026-12-30T10:14:06.836922" elapsed="0.006443"/>
 </test>
 <doc>Verifies Angry Agent Backend API and health/alive checks</doc>
-<status status="PASS" start="2026-12-30T10:07:30.560199" elapsed="0.075289"/>
+<status status="PASS" start="2026-12-30T10:14:06.769383" elapsed="0.074412"/>
 </suite>
 <suite id="s1-s1-s2" name="Test Fe" source="/tmp/robot-tests/tests/test_fe.robot">
 <test id="s1-s1-s2-t1" name="Positive: Remote Entry Is Served Under MFE Prefix" line="10">
 <kw name="GET" owner="RequestsLibrary">
-<msg time="2026-12-30T10:07:30.657394" level="DEBUG">Starting new HTTP connection (1): agent-ui-nginx-view:80</msg>
-<msg time="2026-12-30T10:07:30.660778" level="DEBUG">http://agent-ui-nginx-view:80 "GET /mfe/angry-agent/remoteEntry.json HTTP/1.1" 200 16573</msg>
-<msg time="2026-12-30T10:07:30.661087" level="INFO">GET Request : url=http://agent-ui-nginx-view/mfe/angry-agent/remoteEntry.json 
+<msg time="2026-12-30T10:14:06.865243" level="DEBUG">Starting new HTTP connection (1): agent-ui-nginx-view:80</msg>
+<msg time="2026-12-30T10:14:06.868899" level="DEBUG">http://agent-ui-nginx-view:80 "GET /mfe/angry-agent/remoteEntry.json HTTP/1.1" 200 16573</msg>
+<msg time="2026-12-30T10:14:06.869598" level="INFO">GET Request : url=http://agent-ui-nginx-view/mfe/angry-agent/remoteEntry.json 
  path_url=/mfe/angry-agent/remoteEntry.json 
  headers={'User-Agent': 'python-requests/2.34.2', 'Accept-Encoding': 'gzip, deflate, zstd', 'Accept': '*/*', 'Connection': 'keep-alive'} 
  body=None 
  </msg>
-<msg time="2026-12-30T10:07:30.661171" level="INFO">GET Response : url=http://agent-ui-nginx-view/mfe/angry-agent/remoteEntry.json 
+<msg time="2026-12-30T10:14:06.869665" level="INFO">GET Response : url=http://agent-ui-nginx-view/mfe/angry-agent/remoteEntry.json 
  status=200, reason=OK 
- headers={'Server': 'nginx/1.31.11', 'Date': 'Wed, 30 Dec 2026 10:08:01 GMT', 'Content-Type': 'application/json', 'Content-Length': '16573', 'Last-Modified': 'Sun, 27 Dec 2026 12:00:23 GMT', 'Connection': 'keep-alive', 'ETag': '"6b30fdd7-40bd"', 'Accept-Ranges': 'bytes'} 
+ headers={'Server': 'nginx/1.31.11', 'Date': 'Wed, 30 Dec 2026 10:13:51 GMT', 'Content-Type': 'application/json', 'Content-Length': '16573', 'Last-Modified': 'Sun, 27 Dec 2026 12:00:23 GMT', 'Connection': 'keep-alive', 'ETag': '"6b30fdd7-40bd"', 'Accept-Ranges': 'bytes'} 
  body={
   "name": "angry-agent",
   "shared": [
@@ -711,15 +711,15 @@
   ]
 } 
  </msg>
-<msg time="2026-12-30T10:07:30.661662" level="INFO">${response} = &lt;Response [200]&gt;</msg>
+<msg time="2026-12-30T10:14:06.869969" level="INFO">${response} = &lt;Response [200]&gt;</msg>
 <var>${response}</var>
 <arg>${BASE_URL}/mfe/angry-agent/remoteEntry.json</arg>
 <arg>expected_status=200</arg>
 <doc>Sends a GET request.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.656623" elapsed="0.005074"/>
+<status status="PASS" start="2026-12-30T10:14:06.864415" elapsed="0.005584"/>
 </kw>
 <kw name="Log" owner="BuiltIn">
-<msg time="2026-12-30T10:07:30.662378" level="INFO">remoteEntry content: {
+<msg time="2026-12-30T10:14:06.870547" level="INFO">remoteEntry content: {
   "name": "angry-agent",
   "shared": [
     {
@@ -1304,29 +1304,29 @@
 }</msg>
 <arg>remoteEntry content: ${response.content}</arg>
 <doc>Logs the given message with the given level.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.661911" elapsed="0.000621"/>
+<status status="PASS" start="2026-12-30T10:14:06.870187" elapsed="0.000519"/>
 </kw>
 <kw name="Should Contain" owner="BuiltIn">
 <arg>${response.headers}</arg>
 <arg>Content-Type</arg>
 <doc>Fails if the `container` does not contain the `item` one or more times.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.662661" elapsed="0.000385"/>
+<status status="PASS" start="2026-12-30T10:14:06.870832" elapsed="0.000365"/>
 </kw>
 <doc>Verify remoteEntry.json is accessible under the configured /mfe/angry-agent/ path.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.655939" elapsed="0.007224"/>
+<status status="PASS" start="2026-12-30T10:14:06.863759" elapsed="0.007550"/>
 </test>
 <test id="s1-s1-s2-t2" name="Positive: Frontend Index Check" line="16">
 <kw name="GET" owner="RequestsLibrary">
-<msg time="2026-12-30T10:07:30.664612" level="DEBUG">Starting new HTTP connection (1): agent-ui-nginx-view:80</msg>
-<msg time="2026-12-30T10:07:30.666306" level="DEBUG">http://agent-ui-nginx-view:80 "GET /mfe/angry-agent/index.html HTTP/1.1" 200 26239</msg>
-<msg time="2026-12-30T10:07:30.666599" level="INFO">GET Request : url=http://agent-ui-nginx-view/mfe/angry-agent/index.html 
+<msg time="2026-12-30T10:14:06.872665" level="DEBUG">Starting new HTTP connection (1): agent-ui-nginx-view:80</msg>
+<msg time="2026-12-30T10:14:06.874936" level="DEBUG">http://agent-ui-nginx-view:80 "GET /mfe/angry-agent/index.html HTTP/1.1" 200 26239</msg>
+<msg time="2026-12-30T10:14:06.875664" level="INFO">GET Request : url=http://agent-ui-nginx-view/mfe/angry-agent/index.html 
  path_url=/mfe/angry-agent/index.html 
  headers={'User-Agent': 'python-requests/2.34.2', 'Accept-Encoding': 'gzip, deflate, zstd', 'Accept': '*/*', 'Connection': 'keep-alive'} 
  body=None 
  </msg>
-<msg time="2026-12-30T10:07:30.666668" level="INFO">GET Response : url=http://agent-ui-nginx-view/mfe/angry-agent/index.html 
+<msg time="2026-12-30T10:14:06.875734" level="INFO">GET Response : url=http://agent-ui-nginx-view/mfe/angry-agent/index.html 
  status=200, reason=OK 
- headers={'Server': 'nginx/1.31.11', 'Date': 'Wed, 30 Dec 2026 10:08:01 GMT', 'Content-Type': 'text/html', 'Content-Length': '26239', 'Last-Modified': 'Sun, 27 Dec 2026 12:00:25 GMT', 'Connection': 'keep-alive', 'ETag': '"6b30fdd9-667f"', 'Accept-Ranges': 'bytes'} 
+ headers={'Server': 'nginx/1.31.11', 'Date': 'Wed, 30 Dec 2026 10:13:51 GMT', 'Content-Type': 'text/html', 'Content-Length': '26239', 'Last-Modified': 'Sun, 27 Dec 2026 12:00:25 GMT', 'Connection': 'keep-alive', 'ETag': '"6b30fdd9-667f"', 'Accept-Ranges': 'bytes'} 
  body=&lt;!doctype html&gt;
 &lt;html lang="en" data-beasties-container&gt;
 
@@ -1351,15 +1351,15 @@
 &lt;/html&gt;
  
  </msg>
-<msg time="2026-12-30T10:07:30.666967" level="INFO">${response} = &lt;Response [200]&gt;</msg>
+<msg time="2026-12-30T10:14:06.876034" level="INFO">${response} = &lt;Response [200]&gt;</msg>
 <var>${response}</var>
 <arg>${BASE_URL}/mfe/angry-agent/index.html</arg>
 <arg>expected_status=200</arg>
 <doc>Sends a GET request.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.663891" elapsed="0.003106"/>
+<status status="PASS" start="2026-12-30T10:14:06.871968" elapsed="0.004095"/>
 </kw>
 <kw name="Log" owner="BuiltIn">
-<msg time="2026-12-30T10:07:30.667574" level="INFO">Response was: &lt;!doctype html&gt;
+<msg time="2026-12-30T10:14:06.876588" level="INFO">Response was: &lt;!doctype html&gt;
 &lt;html lang="en" data-beasties-container&gt;
 
 &lt;head&gt;&lt;link rel="preconnect" href="https://fonts.gstatic.com" crossorigin&gt;
@@ -1384,23 +1384,23 @@
 </msg>
 <arg>Response was: ${response.content}</arg>
 <doc>Logs the given message with the given level.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.667189" elapsed="0.000613"/>
+<status status="PASS" start="2026-12-30T10:14:06.876243" elapsed="0.000585"/>
 </kw>
 <doc>Verify the agent frontend index.html is accessible under /mfe/angry-agent/.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.663384" elapsed="0.004527"/>
+<status status="PASS" start="2026-12-30T10:14:06.871471" elapsed="0.005460"/>
 </test>
 <test id="s1-s1-s2-t3" name="Negative: Wrong Service Prefix Returns 404" line="21">
 <kw name="GET" owner="RequestsLibrary">
-<msg time="2026-12-30T10:07:30.669378" level="DEBUG">Starting new HTTP connection (1): agent-ui-nginx-view:80</msg>
-<msg time="2026-12-30T10:07:30.670949" level="DEBUG">http://agent-ui-nginx-view:80 "GET /mfe/unknown-service/remoteEntry.json HTTP/1.1" 404 154</msg>
-<msg time="2026-12-30T10:07:30.671201" level="INFO">GET Request : url=http://agent-ui-nginx-view/mfe/unknown-service/remoteEntry.json 
+<msg time="2026-12-30T10:14:06.878275" level="DEBUG">Starting new HTTP connection (1): agent-ui-nginx-view:80</msg>
+<msg time="2026-12-30T10:14:06.881573" level="DEBUG">http://agent-ui-nginx-view:80 "GET /mfe/unknown-service/remoteEntry.json HTTP/1.1" 404 154</msg>
+<msg time="2026-12-30T10:14:06.881790" level="INFO">GET Request : url=http://agent-ui-nginx-view/mfe/unknown-service/remoteEntry.json 
  path_url=/mfe/unknown-service/remoteEntry.json 
  headers={'User-Agent': 'python-requests/2.34.2', 'Accept-Encoding': 'gzip, deflate, zstd', 'Accept': '*/*', 'Connection': 'keep-alive'} 
  body=None 
  </msg>
-<msg time="2026-12-30T10:07:30.671274" level="INFO">GET Response : url=http://agent-ui-nginx-view/mfe/unknown-service/remoteEntry.json 
+<msg time="2026-12-30T10:14:06.881845" level="INFO">GET Response : url=http://agent-ui-nginx-view/mfe/unknown-service/remoteEntry.json 
  status=404, reason=Not Found 
- headers={'Server': 'nginx/1.31.11', 'Date': 'Wed, 30 Dec 2026 10:08:01 GMT', 'Content-Type': 'text/html', 'Content-Length': '154', 'Connection': 'keep-alive'} 
+ headers={'Server': 'nginx/1.31.11', 'Date': 'Wed, 30 Dec 2026 10:13:51 GMT', 'Content-Type': 'text/html', 'Content-Length': '154', 'Connection': 'keep-alive'} 
  body=&lt;html&gt;
 &lt;head&gt;&lt;title&gt;404 Not Found&lt;/title&gt;&lt;/head&gt;
 &lt;body&gt;
@@ -1410,34 +1410,34 @@
 &lt;/html&gt;
  
  </msg>
-<msg time="2026-12-30T10:07:30.671448" level="INFO">${response} = &lt;Response [404]&gt;</msg>
+<msg time="2026-12-30T10:14:06.881954" level="INFO">${response} = &lt;Response [404]&gt;</msg>
 <var>${response}</var>
 <arg>${BASE_URL}/mfe/unknown-service/remoteEntry.json</arg>
 <arg>expected_status=404</arg>
 <doc>Sends a GET request.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.668645" elapsed="0.002832"/>
+<status status="PASS" start="2026-12-30T10:14:06.877530" elapsed="0.004451"/>
 </kw>
 <kw name="Log" owner="BuiltIn">
-<msg time="2026-12-30T10:07:30.672149" level="INFO">Response status: 404</msg>
+<msg time="2026-12-30T10:14:06.882503" level="INFO">Response status: 404</msg>
 <arg>Response status: ${response.status_code}</arg>
 <doc>Logs the given message with the given level.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.671719" elapsed="0.000483"/>
+<status status="PASS" start="2026-12-30T10:14:06.882163" elapsed="0.000389"/>
 </kw>
 <doc>Verify accessing with a mismatched prefix returns 404 Not Found.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.668125" elapsed="0.004209"/>
+<status status="PASS" start="2026-12-30T10:14:06.877090" elapsed="0.005565"/>
 </test>
 <test id="s1-s1-s2-t4" name="Negative: Non Existent Asset Under Prefix Returns 404" line="26">
 <kw name="GET" owner="RequestsLibrary">
-<msg time="2026-12-30T10:07:30.673938" level="DEBUG">Starting new HTTP connection (1): agent-ui-nginx-view:80</msg>
-<msg time="2026-12-30T10:07:30.675493" level="DEBUG">http://agent-ui-nginx-view:80 "GET /mfe/angry-agent/non-existent-asset.js HTTP/1.1" 404 154</msg>
-<msg time="2026-12-30T10:07:30.675749" level="INFO">GET Request : url=http://agent-ui-nginx-view/mfe/angry-agent/non-existent-asset.js 
+<msg time="2026-12-30T10:14:06.883966" level="DEBUG">Starting new HTTP connection (1): agent-ui-nginx-view:80</msg>
+<msg time="2026-12-30T10:14:06.889198" level="DEBUG">http://agent-ui-nginx-view:80 "GET /mfe/angry-agent/non-existent-asset.js HTTP/1.1" 404 154</msg>
+<msg time="2026-12-30T10:14:06.889425" level="INFO">GET Request : url=http://agent-ui-nginx-view/mfe/angry-agent/non-existent-asset.js 
  path_url=/mfe/angry-agent/non-existent-asset.js 
  headers={'User-Agent': 'python-requests/2.34.2', 'Accept-Encoding': 'gzip, deflate, zstd', 'Accept': '*/*', 'Connection': 'keep-alive'} 
  body=None 
  </msg>
-<msg time="2026-12-30T10:07:30.675808" level="INFO">GET Response : url=http://agent-ui-nginx-view/mfe/angry-agent/non-existent-asset.js 
+<msg time="2026-12-30T10:14:06.889480" level="INFO">GET Response : url=http://agent-ui-nginx-view/mfe/angry-agent/non-existent-asset.js 
  status=404, reason=Not Found 
- headers={'Server': 'nginx/1.31.11', 'Date': 'Wed, 30 Dec 2026 10:08:01 GMT', 'Content-Type': 'text/html', 'Content-Length': '154', 'Connection': 'keep-alive'} 
+ headers={'Server': 'nginx/1.31.11', 'Date': 'Wed, 30 Dec 2026 10:13:51 GMT', 'Content-Type': 'text/html', 'Content-Length': '154', 'Connection': 'keep-alive'} 
  body=&lt;html&gt;
 &lt;head&gt;&lt;title&gt;404 Not Found&lt;/title&gt;&lt;/head&gt;
 &lt;body&gt;
@@ -1447,28 +1447,28 @@
 &lt;/html&gt;
  
  </msg>
-<msg time="2026-12-30T10:07:30.675937" level="INFO">${response} = &lt;Response [404]&gt;</msg>
+<msg time="2026-12-30T10:14:06.889594" level="INFO">${response} = &lt;Response [404]&gt;</msg>
 <var>${response}</var>
 <arg>${BASE_URL}/mfe/angry-agent/non-existent-asset.js</arg>
 <arg>expected_status=404</arg>
 <doc>Sends a GET request.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.673083" elapsed="0.002883"/>
+<status status="PASS" start="2026-12-30T10:14:06.883305" elapsed="0.006316"/>
 </kw>
 <kw name="Log" owner="BuiltIn">
-<msg time="2026-12-30T10:07:30.676565" level="INFO">Response status: 404</msg>
+<msg time="2026-12-30T10:14:06.890164" level="INFO">Response status: 404</msg>
 <arg>Response status: ${response.status_code}</arg>
 <doc>Logs the given message with the given level.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.676175" elapsed="0.000442"/>
+<status status="PASS" start="2026-12-30T10:14:06.889812" elapsed="0.000400"/>
 </kw>
 <doc>Verify requesting a non-existent asset under the MFE prefix returns 404 Not Found.</doc>
-<status status="PASS" start="2026-12-30T10:07:30.672545" elapsed="0.004183"/>
+<status status="PASS" start="2026-12-30T10:14:06.882815" elapsed="0.007497"/>
 </test>
 <doc>Verifies Angry Agent MFE UI static assets and configurable /mfe/ prefix behavior</doc>
-<status status="PASS" start="2026-12-30T10:07:30.635959" elapsed="0.041097"/>
+<status status="PASS" start="2026-12-30T10:14:06.844232" elapsed="0.046349"/>
 </suite>
-<status status="PASS" start="2026-12-30T10:07:30.559167" elapsed="0.118460"/>
+<status status="PASS" start="2026-12-30T10:14:06.768416" elapsed="0.122722"/>
 </suite>
-<status status="PASS" start="2026-12-30T10:07:30.517225" elapsed="0.160968"/>
+<status status="PASS" start="2026-12-30T10:14:06.730599" elapsed="0.161093"/>
 </suite>
 <statistics>
 <total>
