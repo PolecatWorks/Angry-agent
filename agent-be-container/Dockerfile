@@ -10,6 +10,7 @@ COPY src ./src
 COPY migrations ./migrations
 COPY tests ./tests
 
+RUN cargo test -- --test-threads=1
 RUN cargo build --release
 
 # Runtime stage

@@ -1,0 +1,15 @@
+name: Prune
+
+on:
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+
+jobs:
+  cleanup-dev-packages:
+    uses: polecatworks/ci-workflows/.github/workflows/cleanup-dev-packages.yml@main
+    secrets: inherit
+
+  prune-gh-pages:
+    uses: polecatworks/ci-workflows/.github/workflows/prune-gh-pages.yml@main
+    secrets: inherit
